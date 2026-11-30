@@ -16,9 +16,16 @@ class InventoryUnitController extends Controller
     public function index(Request $request): View
     {
         $query = InventoryUnit::with('inventoryItem');
-        if ($request->filled('q')) $query->where(fn ($q) => $q->where('kode_unit','like','%'.$request->q.'%')->orWhereHas('inventoryItem',fn($item)=>$item->where('nama','like','%'.$request->q.'%')));
-        if ($request->filled('status')) $query->where('status',$request->status);
-        if ($request->filled('kondisi')) $query->where('kondisi',$request->kondisi);
+        if ($request->filled('q')) {
+            $query->where(fn ($q) => $q->where('kode_unit', 'like', '%'.$request->q.'%')->orWhereHas('inventoryItem', fn ($item) => $item->where('nama', 'like', '%'.$request->q.'%')));
+        }
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+        if ($request->filled('kondisi')) {
+            $query->where('kondisi', $request->kondisi);
+        }
+
         return view('inventory-units.index', ['units' => $query->latest()->paginate(20)->withQueryString()]);
     }
 
@@ -36,8 +43,6 @@ class InventoryUnitController extends Controller
             'kode_unit' => ['required', 'string', 'max:60', 'unique:inventory_units,kode_unit'],
             'harga_pembelian' => ['nullable', 'numeric', 'min:0'],
             'tanggal_pembelian' => ['nullable', 'date'],
-            'terakhir_dipelihara' => ['nullable', 'date'],
-            'jadwal_pemeliharaan_berikutnya' => ['nullable', 'date', 'after_or_equal:terakhir_dipelihara'],
             'kondisi' => ['required', Rule::in(InventoryUnit::CONDITIONS)],
             'catatan' => ['nullable', 'string'],
         ]);
@@ -74,8 +79,6 @@ class InventoryUnitController extends Controller
             'kode_unit' => ['required', 'string', 'max:60', Rule::unique('inventory_units', 'kode_unit')->ignore($inventoryUnit->id)],
             'harga_pembelian' => ['nullable', 'numeric', 'min:0'],
             'tanggal_pembelian' => ['nullable', 'date'],
-            'terakhir_dipelihara' => ['nullable', 'date'],
-            'jadwal_pemeliharaan_berikutnya' => ['nullable', 'date', 'after_or_equal:terakhir_dipelihara'],
             'kondisi' => ['required', Rule::in(InventoryUnit::CONDITIONS)],
             'catatan' => ['nullable', 'string'],
         ]);
@@ -112,21 +115,9 @@ class InventoryUnitController extends Controller
                 ]);
             }
 
-            if ($conditionChanged && $unit->kondisi === 'DAMAGED' && $data['kondisi'] !== 'DAMAGED') {
-                throw ValidationException::withMessages([
-                    'kondisi' => 'Kondisi DAMAGED hanya dapat dipulihkan melalui penyelesaian pemeliharaan.',
-                ]);
-            }
-
             if ($conditionChanged && $unit->hasOpenReturnIssue()) {
                 throw ValidationException::withMessages([
                     'kondisi' => 'Kondisi unit yang masih memiliki temuan pengembalian harus diperbarui melalui pemeriksaan ulang.',
-                ]);
-            }
-
-            if ($conditionChanged && $unit->hasActiveMaintenance() && $data['kondisi'] !== 'DAMAGED') {
-                throw ValidationException::withMessages([
-                    'kondisi' => 'Kondisi akhir unit harus dicatat melalui penyelesaian pemeliharaan.',
                 ]);
             }
 

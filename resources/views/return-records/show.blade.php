@@ -7,8 +7,8 @@
         <div><dt>Kode peminjaman</dt><dd>{{ $return->loanRequest?->kode_pengajuan }}</dd></div>
         <div><dt>Pengaju</dt><dd>{{ $return->applicant?->nama }}</dd></div>
         <div><dt>Status pengembalian</dt><dd>{{ $return->status }}</dd></div>
-        <div><dt>Waktu pengembalian diminta</dt><dd>{{ $return->waktu_pengembalian_diminta?->format('d/m/Y H:i') ?? '—' }} WIB</dd></div>
-        <div><dt>Pengajuan dikirim</dt><dd>{{ $return->waktu_pengajuan?->format('d/m/Y H:i') ?? '—' }}</dd></div>
+        <div><dt>Waktu pengembalian diminta</dt><dd>{{ $return->waktu_pengembalian_diminta?->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') ?? '—' }} WIB</dd></div>
+        <div><dt>Pengajuan dikirim</dt><dd>{{ $return->waktu_pengajuan?->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') ?? '—' }} WIB</dd></div>
         <div><dt>Catatan pengguna</dt><dd>{{ $return->catatan_pengguna ?? '—' }}</dd></div>
     </dl>
 </section>

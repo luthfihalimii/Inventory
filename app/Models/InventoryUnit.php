@@ -12,6 +12,7 @@ class InventoryUnit extends Model
     use HasFactory;
 
     public const CONDITIONS = ['GOOD', 'MINOR_DAMAGE', 'DAMAGED'];
+
     public const STATUSES = ['AVAILABLE', 'RESERVED', 'BORROWED', 'MAINTENANCE'];
 
     protected $fillable = [
@@ -71,10 +72,10 @@ class InventoryUnit extends Model
     {
         if (
             $this->kondisi === 'DAMAGED'
-            || $this->hasActiveMaintenance()
             || $this->hasOpenReturnIssue()
         ) {
             $this->update(['status' => 'MAINTENANCE']);
+
             return;
         }
 

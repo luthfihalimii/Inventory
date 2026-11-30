@@ -6,8 +6,11 @@ use App\Models\InventoryItem;
 use App\Models\ItemCategory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class InventoryItemController extends Controller
@@ -16,15 +19,23 @@ class InventoryItemController extends Controller
     {
         $isManager = $request->user()->roles()->whereIn('nama', ['ADMIN', 'SUPER_ADMIN'])->exists();
         $canManage = $request->user()->roles()->where('nama', 'ADMIN')->exists();
-        $query = InventoryItem::with(['category', 'units.maintenanceRecords'])->withCount([
+        $query = InventoryItem::with('category')->withCount([
             'units as total_units',
             'units as available_units' => fn ($units) => $units->where('status', 'AVAILABLE')->where('kondisi', '!=', 'DAMAGED'),
             'units as borrowed_units' => fn ($units) => $units->where('status', 'BORROWED'),
         ]);
-        if (! $isManager) $query->where('status', 'ACTIVE');
-        if ($request->filled('q')) $query->where(fn ($q) => $q->where('nama', 'like', '%'.$request->q.'%')->orWhere('kode_item', 'like', '%'.$request->q.'%'));
-        if ($request->filled('kategori')) $query->where('kategori_id', $request->kategori);
-        if ($isManager && $request->filled('status')) $query->where('status', $request->status);
+        if (! $isManager) {
+            $query->where('status', 'ACTIVE');
+        }
+        if ($request->filled('q')) {
+            $query->where(fn ($q) => $q->where('nama', 'like', '%'.$request->q.'%')->orWhere('kode_item', 'like', '%'.$request->q.'%'));
+        }
+        if ($request->filled('kategori')) {
+            $query->where('kategori_id', $request->kategori);
+        }
+        if ($isManager && $request->filled('status')) {
+            $query->where('status', $request->status);
+        }
 
         return view('inventory-items.index', [
             'items' => $query->latest()->paginate(15)->withQueryString(),
@@ -47,15 +58,23 @@ class InventoryItemController extends Controller
             'kode_item' => ['required', 'string', 'max:50', 'unique:inventory_items,kode_item'],
             'nama' => ['required', 'string', 'max:150'],
             'deskripsi' => ['nullable', 'string'],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'kategori_id' => ['required', 'exists:item_categories,id'],
             'status' => ['required', Rule::in(['ACTIVE', 'INACTIVE'])],
         ]);
 
         if (! ItemCategory::whereKey($data['kategori_id'])->where('status_aktif', true)->exists()) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'kategori_id' => 'Kategori harus aktif untuk digunakan pada inventaris baru.',
             ]);
         }
+
+        if ($request->hasFile('foto')) {
+            $fotoPath = $request->file('foto')->store('inventory-items', 'public');
+            abort_unless($fotoPath, 500, 'Foto inventaris gagal disimpan.');
+            $data['foto_path'] = $fotoPath;
+        }
+        unset($data['foto']);
 
         $item = InventoryItem::create($data);
         $this->writeAudit('CREATE', 'InventoryItem', $item->id, null, $item->toArray());
@@ -68,7 +87,7 @@ class InventoryItemController extends Controller
         $isManager = $request->user()->roles()->whereIn('nama', ['ADMIN', 'SUPER_ADMIN'])->exists();
         abort_unless($isManager || $inventoryItem->status === 'ACTIVE', 404);
 
-        $item = $inventoryItem->load(['category', 'units.maintenanceRecords'])->loadCount([
+        $item = $inventoryItem->load(['category', 'units'])->loadCount([
             'units as total_units',
             'units as available_units' => fn ($units) => $units->where('status', 'AVAILABLE')->where('kondisi', '!=', 'DAMAGED'),
             'units as borrowed_units' => fn ($units) => $units->where('status', 'BORROWED'),
@@ -76,7 +95,7 @@ class InventoryItemController extends Controller
         $availabilityEvents = $item->loanDetails()->with('loanRequest')
             ->whereHas('loanRequest', fn ($q) => $q->whereIn('status', ['APPROVED', 'BORROWED', 'RETURN_PENDING', 'RETURN_ISSUE']))
             ->get()->map(fn ($detail) => [
-                'title' => 'Peminjaman disetujui · ' . $detail->jumlah . ' unit',
+                'title' => 'Peminjaman disetujui · '.$detail->jumlah.' unit',
                 'start' => $detail->loanRequest->waktu_mulai?->toIso8601String(),
                 'end' => $detail->loanRequest->waktu_selesai?->toIso8601String(),
                 'display' => 'block',
@@ -84,18 +103,26 @@ class InventoryItemController extends Controller
                 'borderColor' => '#2563EB',
             ])->values();
 
-        $maintenanceEvents = $item->units->flatMap(fn ($unit) => $unit->maintenanceRecords
-            ->whereIn('status', ['SCHEDULED', 'IN_PROGRESS'])
-            ->map(fn ($record) => [
-                'title' => 'Pemeliharaan · ' . $unit->kode_unit,
-                'start' => $record->tanggal_pemeliharaan?->toDateString(),
-                'allDay' => true,
-                'display' => 'block',
-                'backgroundColor' => '#D97706',
-                'borderColor' => '#D97706',
-            ]));
-        $availabilityEvents = $availabilityEvents->concat($maintenanceEvents)->values();
-        return view('inventory-items.show', compact('item', 'availabilityEvents'));
+        $calendarStart = $availabilityEvents->pluck('start')
+            ->filter(fn ($start) => Carbon::parse($start)->endOfDay()->greaterThanOrEqualTo(now()))
+            ->sort()
+            ->first() ?? now()->toDateString();
+
+        return view('inventory-items.show', compact('item', 'availabilityEvents', 'calendarStart'));
+    }
+
+    public function quickView(Request $request, InventoryItem $inventoryItem): View
+    {
+        $isManager = $request->user()->roles()->whereIn('nama', ['ADMIN', 'SUPER_ADMIN'])->exists();
+        abort_unless($isManager || $inventoryItem->status === 'ACTIVE', 404);
+
+        $item = $inventoryItem->load('category')->loadCount([
+            'units as total_units',
+            'units as available_units' => fn ($units) => $units->where('status', 'AVAILABLE')->where('kondisi', '!=', 'DAMAGED'),
+            'units as borrowed_units' => fn ($units) => $units->where('status', 'BORROWED'),
+        ]);
+
+        return view('inventory-items._quick-view', compact('item'));
     }
 
     public function edit(InventoryItem $inventoryItem): View
@@ -112,30 +139,45 @@ class InventoryItemController extends Controller
             'kode_item' => ['required', 'string', 'max:50', Rule::unique('inventory_items', 'kode_item')->ignore($inventoryItem->id)],
             'nama' => ['required', 'string', 'max:150'],
             'deskripsi' => ['nullable', 'string'],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'hapus_foto' => ['nullable', 'boolean'],
             'kategori_id' => ['required', 'exists:item_categories,id'],
             'status' => ['required', Rule::in(['ACTIVE', 'INACTIVE'])],
         ]);
 
         if ($data['status'] === 'INACTIVE' && $inventoryItem->units()->whereIn('status', ['RESERVED', 'BORROWED'])->exists()) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'status' => 'Jenis inventaris tidak dapat dinonaktifkan selama masih ada unit yang direservasi atau dipinjam.',
             ]);
         }
 
         if ((int) $data['kategori_id'] !== (int) $inventoryItem->kategori_id
             && ! ItemCategory::whereKey($data['kategori_id'])->where('status_aktif', true)->exists()) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'kategori_id' => 'Kategori tujuan harus aktif.',
             ]);
         }
 
         $old = $inventoryItem->toArray();
+        $oldPhotoPath = $inventoryItem->foto_path;
+        if ($request->hasFile('foto')) {
+            $newPhotoPath = $request->file('foto')->store('inventory-items', 'public');
+            abort_unless($newPhotoPath, 500, 'Foto inventaris gagal disimpan.');
+            $data['foto_path'] = $newPhotoPath;
+        } elseif ($request->boolean('hapus_foto')) {
+            $data['foto_path'] = null;
+        }
+        unset($data['foto'], $data['hapus_foto']);
+
         $inventoryItem->update($data);
+        if ($oldPhotoPath && $oldPhotoPath !== $inventoryItem->foto_path) {
+            Storage::disk('public')->delete($oldPhotoPath);
+            Storage::disk('local')->delete($oldPhotoPath);
+        }
         $this->writeAudit('UPDATE', 'InventoryItem', $inventoryItem->id, $old, $inventoryItem->fresh()->toArray());
 
         return redirect()->route('inventory-items.index')->with('success', 'Inventaris berhasil diperbarui.');
     }
-
 
     public function bulkDeactivate(Request $request): RedirectResponse
     {
@@ -148,7 +190,7 @@ class InventoryItemController extends Controller
             $items = InventoryItem::whereIn('id', $data['ids'])->lockForUpdate()->get();
             foreach ($items as $item) {
                 if ($item->units()->whereIn('status', ['RESERVED', 'BORROWED'])->exists()) {
-                    throw \Illuminate\Validation\ValidationException::withMessages([
+                    throw ValidationException::withMessages([
                         'ids' => "{$item->nama} masih memiliki unit yang direservasi atau dipinjam. Tidak ada perubahan yang disimpan.",
                     ]);
                 }
@@ -159,6 +201,7 @@ class InventoryItemController extends Controller
                     $this->writeAudit('BULK_DEACTIVATE', 'InventoryItem', $item->id, ['status' => 'ACTIVE'], ['status' => 'INACTIVE']);
                 }
             }
+
             return $items->count();
         });
 
@@ -172,7 +215,7 @@ class InventoryItemController extends Controller
             ->exists();
 
         if ($hasOpenUnits) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'status' => 'Jenis inventaris tidak dapat dinonaktifkan selama masih ada unit yang direservasi atau dipinjam.',
             ]);
         }

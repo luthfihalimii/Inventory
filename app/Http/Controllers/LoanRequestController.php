@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\InventoryItem;
 use App\Models\InventoryUnit;
+use App\Models\LoanCancellationRequest;
 use App\Models\LoanDetail;
 use App\Models\LoanDetailUnit;
 use App\Models\LoanRequest;
-use App\Models\LoanCancellationRequest;
 use App\Models\LoanStatusHistory;
 use App\Models\User;
 use App\Notifications\LoanRequestNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -39,10 +40,10 @@ class LoanRequestController extends Controller
         if ($request->filled('q')) {
             $search = trim((string) $request->query('q'));
             $baseQuery->where(function ($query) use ($search) {
-                $query->where('kode_pengajuan', 'like', '%' . $search . '%')
+                $query->where('kode_pengajuan', 'like', '%'.$search.'%')
                     ->orWhereHas('user.member', fn ($memberQuery) => $memberQuery
-                        ->where('nama', 'like', '%' . $search . '%')
-                        ->orWhere('kode', 'like', '%' . $search . '%'));
+                        ->where('nama', 'like', '%'.$search.'%')
+                        ->orWhere('kode', 'like', '%'.$search.'%'));
             });
         }
 
@@ -88,14 +89,20 @@ class LoanRequestController extends Controller
             'ongoingRequests' => $ongoingRequests,
             'completedRequests' => $completedRequests,
             'closedRequests' => $closedRequests,
+            'isManager' => $isManager,
         ]);
     }
 
     public function create(Request $request): View|RedirectResponse
     {
         $cart = $request->session()->get('loan_cart', []);
-        if (empty($cart)) return redirect()->route('loan-cart.index')->with('error', 'Keranjang masih kosong.');
-        if (! $request->session()->has('loan_sop_acceptance')) return redirect()->route('loan-cart.index')->with('error', 'Baca dan setujui SOP peminjaman sebelum checkout.');
+        if (empty($cart)) {
+            return redirect()->route('loan-cart.index')->with('error', 'Keranjang masih kosong.');
+        }
+        if (! $request->session()->has('loan_sop_acceptance')) {
+            return redirect()->route('loan-cart.index')->with('error', 'Baca dan setujui SOP peminjaman sebelum checkout.');
+        }
+
         return view('loan-requests.create', [
             'items' => InventoryItem::where('status', 'ACTIVE')->whereIn('id', array_keys($cart))
                 ->with(['units:id,inventory_item_id,kode_unit,status,kondisi'])
@@ -144,14 +151,14 @@ class LoanRequestController extends Controller
 
         if (
             $data['kategori'] === 'SCHEDULED'
-            && now()->addDays(2)->gt(\Illuminate\Support\Carbon::parse($data['waktu_mulai']))
+            && now()->addDays(2)->gt(Carbon::parse($data['waktu_mulai']))
         ) {
             throw ValidationException::withMessages([
                 'waktu_mulai' => 'Peminjaman terjadwal harus diajukan minimal H-2.',
             ]);
         }
 
-        $loan = DB::transaction(function () use ($request, $data, $sopAcceptance) {
+        $loan = DB::transaction(function () use ($request, $data) {
             $itemIds = collect($data['items'])->pluck('inventory_item_id')->unique();
 
             if (
@@ -163,9 +170,8 @@ class LoanRequestController extends Controller
                 ]);
             }
 
-
             $loan = LoanRequest::create([
-                'kode_pengajuan' => 'ENT-' . now()->format('Ymd') . '-' . Str::upper(Str::random(6)),
+                'kode_pengajuan' => 'ENT-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)),
                 'user_id' => $request->user()->id,
                 'kategori' => $data['kategori'],
                 'waktu_mulai' => $data['waktu_mulai'],
@@ -203,12 +209,13 @@ class LoanRequestController extends Controller
 
         $this->notifyUsersWithRole('ADMIN', new LoanRequestNotification(
             'Pengajuan peminjaman baru',
-            'Pengajuan ' . $loan->kode_pengajuan . ' menunggu pemeriksaan dan persetujuan Korlab.',
+            'Pengajuan '.$loan->kode_pengajuan.' menunggu pemeriksaan dan persetujuan Korlab.',
             'loan_submitted',
             $loan->id
         ));
 
         $request->session()->forget(['loan_cart', 'loan_sop_acceptance']);
+
         return redirect()->route('loan-requests.show', $loan)
             ->with('success', 'Pengajuan peminjaman berhasil dikirim.');
     }
@@ -224,7 +231,7 @@ class LoanRequestController extends Controller
             'loan' => $loanRequest->load([
                 'user',
                 'decisionMaker',
-                    'returnRecord',
+                'returnRecord',
                 'details.inventoryItem',
                 'details.allocatedUnits.inventoryUnit',
                 'details.allocationHistory.inventoryUnit',
@@ -233,6 +240,24 @@ class LoanRequestController extends Controller
                 'cancellationRequests.requester',
                 'cancellationRequests.reviewer',
                 'pendingCancellationRequest',
+            ]),
+        ]);
+    }
+
+    public function quickView(Request $request, LoanRequest $loanRequest): View
+    {
+        $isManager = $request->user()->roles()
+            ->whereIn('nama', ['ADMIN', 'SUPER_ADMIN'])->exists();
+
+        abort_unless($isManager || $loanRequest->user_id === $request->user()->id, 403);
+
+        return view('loan-requests._quick-view', [
+            'loan' => $loanRequest->load([
+                'user.member',
+                'details.inventoryItem',
+                'details.allocatedUnits.inventoryUnit',
+                'pendingCancellationRequest',
+                'returnRecord',
             ]),
         ]);
     }
@@ -318,8 +343,7 @@ class LoanRequestController extends Controller
 
                     if ($reservedUnits->count() !== $remaining) {
                         throw ValidationException::withMessages([
-                            'override_unit_ids' =>
-                                "Pilih tepat {$remaining} unit RESERVED untuk {$detail->inventoryItem->nama}.",
+                            'override_unit_ids' => "Pilih tepat {$remaining} unit RESERVED untuk {$detail->inventoryItem->nama}.",
                         ]);
                     }
 
@@ -353,8 +377,7 @@ class LoanRequestController extends Controller
                             )
                         ) {
                             throw ValidationException::withMessages([
-                                'override_unit_ids' =>
-                                    "Unit {$unit->kode_unit} tidak berasal dari reservasi yang dapat dialihkan.",
+                                'override_unit_ids' => "Unit {$unit->kode_unit} tidak berasal dari reservasi yang dapat dialihkan.",
                             ]);
                         }
 
@@ -362,7 +385,7 @@ class LoanRequestController extends Controller
                             'status' => 'REALLOCATED',
                             'released_by' => $request->user()->id,
                             'released_at' => now(),
-                            'release_reason' => 'Dialihkan untuk pengajuan URGENT ' . $loan->kode_pengajuan,
+                            'release_reason' => 'Dialihkan untuk pengajuan URGENT '.$loan->kode_pengajuan,
                         ]);
 
                         if ($oldLoan->status === 'APPROVED') {
@@ -395,8 +418,7 @@ class LoanRequestController extends Controller
 
             if ($usedOverrideIds->sort()->values()->all() !== $selectedIds->sort()->values()->all()) {
                 throw ValidationException::withMessages([
-                    'override_unit_ids' =>
-                        'Ada unit pilihan yang tidak diperlukan atau tidak sesuai dengan barang yang diajukan.',
+                    'override_unit_ids' => 'Ada unit pilihan yang tidak diperlukan atau tidak sesuai dengan barang yang diajukan.',
                 ]);
             }
 
@@ -436,8 +458,8 @@ class LoanRequestController extends Controller
         foreach ($affectedLoans as $affected) {
             User::find($affected['user_id'])?->notify(new LoanRequestNotification(
                 'Reservasi barang berubah',
-                'Sebagian unit pada pengajuan ' . $affected['kode_pengajuan']
-                    . ' dialihkan untuk kebutuhan urgent. Silakan koordinasikan penyesuaian dengan Korlab.',
+                'Sebagian unit pada pengajuan '.$affected['kode_pengajuan']
+                    .' dialihkan untuk kebutuhan urgent. Silakan koordinasikan penyesuaian dengan Korlab.',
                 'reservation_reallocated',
                 $affected['loan_request_id']
             ));
@@ -446,7 +468,7 @@ class LoanRequestController extends Controller
         if ($newLoanOwnerId) {
             User::find($newLoanOwnerId)?->notify(new LoanRequestNotification(
                 'Pengajuan disetujui',
-                'Pengajuan ' . $loanRequest->kode_pengajuan . ' telah disetujui dan barang direservasi.',
+                'Pengajuan '.$loanRequest->kode_pengajuan.' telah disetujui dan barang direservasi.',
                 'loan_approved',
                 $loanRequest->id
             ));
@@ -493,8 +515,7 @@ class LoanRequestController extends Controller
 
                 if ($shortage < 0 || $selectedForDetail->count() !== $shortage) {
                     throw ValidationException::withMessages([
-                        "allocations.{$detail->id}" =>
-                            "Pilih tepat {$shortage} unit pengganti untuk {$detail->inventoryItem->nama}.",
+                        "allocations.{$detail->id}" => "Pilih tepat {$shortage} unit pengganti untuk {$detail->inventoryItem->nama}.",
                     ]);
                 }
 
@@ -507,8 +528,7 @@ class LoanRequestController extends Controller
 
                 if ($units->count() !== $shortage) {
                     throw ValidationException::withMessages([
-                        "allocations.{$detail->id}" =>
-                            'Unit pengganti harus tersedia dan sesuai dengan jenis inventaris.',
+                        "allocations.{$detail->id}" => 'Unit pengganti harus tersedia dan sesuai dengan jenis inventaris.',
                     ]);
                 }
 
@@ -545,7 +565,7 @@ class LoanRequestController extends Controller
 
         $loanRequest->user?->notify(new LoanRequestNotification(
             'Penyesuaian pengajuan selesai',
-            'Alokasi barang untuk pengajuan ' . $loanRequest->kode_pengajuan . ' telah dilengkapi kembali.',
+            'Alokasi barang untuk pengajuan '.$loanRequest->kode_pengajuan.' telah dilengkapi kembali.',
             'loan_adjustment_resolved',
             $loanRequest->id
         ));
@@ -588,7 +608,7 @@ class LoanRequestController extends Controller
 
         $loanRequest->user?->notify(new LoanRequestNotification(
             'Pengajuan ditolak',
-            'Pengajuan ' . $loanRequest->kode_pengajuan . ' ditolak. Alasan: ' . $data['alasan_penolakan'],
+            'Pengajuan '.$loanRequest->kode_pengajuan.' ditolak. Alasan: '.$data['alasan_penolakan'],
             'loan_rejected',
             $loanRequest->id
         ));
@@ -650,7 +670,7 @@ class LoanRequestController extends Controller
 
         $loanRequest->user?->notify(new LoanRequestNotification(
             'Barang telah diserahkan',
-            'Barang untuk pengajuan ' . $loanRequest->kode_pengajuan . ' telah dicatat diserahkan.',
+            'Barang untuk pengajuan '.$loanRequest->kode_pengajuan.' telah dicatat diserahkan.',
             'loan_borrowed',
             $loanRequest->id
         ));
@@ -725,7 +745,7 @@ class LoanRequestController extends Controller
 
         $loanRequest->user?->notify(new LoanRequestNotification(
             'Pengajuan dibatalkan oleh Korlab',
-            'Pengajuan ' . $loanRequest->kode_pengajuan . ' dibatalkan oleh Korlab. Alasan: ' . $data['alasan_pembatalan'],
+            'Pengajuan '.$loanRequest->kode_pengajuan.' dibatalkan oleh Korlab. Alasan: '.$data['alasan_pembatalan'],
             'loan_approved_cancelled',
             $loanRequest->id
         ));
@@ -764,6 +784,7 @@ class LoanRequestController extends Controller
                 $this->writeAudit('CANCEL', 'LoanRequest', $loan->id, ['status' => 'PENDING'], [
                     'status' => 'CANCELLED', 'alasan_pembatalan' => $data['alasan_pembatalan'] ?? null,
                 ]);
+
                 return 'cancelled';
             }
 
@@ -797,23 +818,26 @@ class LoanRequestController extends Controller
                 'status' => 'CANCELLATION_REQUESTED',
                 'reason' => $reason,
             ]);
+
             return 'requested';
         });
 
         if ($result === 'requested') {
             $this->notifyUsersWithRole('ADMIN', new LoanRequestNotification(
                 'Permohonan pembatalan pengajuan',
-                'Pengajuan ' . $loanRequest->kode_pengajuan . ' meminta pembatalan dan menunggu keputusan Korlab.',
+                'Pengajuan '.$loanRequest->kode_pengajuan.' meminta pembatalan dan menunggu keputusan Korlab.',
                 'loan_cancellation_requested', $loanRequest->id
             ));
+
             return back()->with('success', 'Permohonan pembatalan berhasil dikirim. Pengajuan tetap disetujui sampai Korlab mengambil keputusan.');
         }
 
         $this->notifyUsersWithRole('ADMIN', new LoanRequestNotification(
             'Pengajuan peminjaman dibatalkan pengguna',
-            'Pengajuan ' . $loanRequest->kode_pengajuan . ' dibatalkan oleh pengaju sebelum disetujui.',
+            'Pengajuan '.$loanRequest->kode_pengajuan.' dibatalkan oleh pengaju sebelum disetujui.',
             'loan_cancelled_by_user', $loanRequest->id
         ));
+
         return back()->with('success', 'Pengajuan berhasil dibatalkan.');
     }
 
@@ -843,6 +867,7 @@ class LoanRequestController extends Controller
                     'cancellation_request_id' => $cancellation->id,
                     'status' => 'CANCELLATION_REJECTED', 'reason' => $data['review_reason'],
                 ]);
+
                 return $cancellation;
             }
 
@@ -856,7 +881,7 @@ class LoanRequestController extends Controller
                     }
                     $allocation->update([
                         'status' => 'RELEASED', 'released_by' => $request->user()->id,
-                        'released_at' => now(), 'release_reason' => 'Permohonan pengguna disetujui: ' . $data['review_reason'],
+                        'released_at' => now(), 'release_reason' => 'Permohonan pengguna disetujui: '.$data['review_reason'],
                     ]);
                     $unit->update(['status' => 'AVAILABLE']);
                     $unit->synchronizeOperationalStatus();
@@ -876,15 +901,16 @@ class LoanRequestController extends Controller
                 'status' => 'CANCELLED', 'cancellation_request_id' => $cancellation->id,
                 'reason' => $cancellation->reason, 'review_reason' => $data['review_reason'],
             ]);
+
             return $cancellation;
         });
 
         $loanRequest->user?->notify(new LoanRequestNotification(
             $data['decision'] === 'approve' ? 'Pembatalan pengajuan disetujui' : 'Permohonan pembatalan ditolak',
             $data['decision'] === 'approve'
-                ? 'Pengajuan ' . $loanRequest->kode_pengajuan . ' telah dibatalkan. ' . $data['review_reason']
-                : 'Permohonan pembatalan ' . $loanRequest->kode_pengajuan . ' ditolak. Pengajuan tetap berlaku. Alasan: ' . $data['review_reason'],
-            'loan_cancellation_' . $data['decision'], $loanRequest->id
+                ? 'Pengajuan '.$loanRequest->kode_pengajuan.' telah dibatalkan. '.$data['review_reason']
+                : 'Permohonan pembatalan '.$loanRequest->kode_pengajuan.' ditolak. Pengajuan tetap berlaku. Alasan: '.$data['review_reason'],
+            'loan_cancellation_'.$data['decision'], $loanRequest->id
         ));
 
         return back()->with('success', $data['decision'] === 'approve'

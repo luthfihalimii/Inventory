@@ -3,7 +3,7 @@
 @section('content')
 <div class="page-heading"><div><div class="eyebrow">LOAN CART</div><h1>Keranjang peminjaman</h1><p class="muted">Periksa jenis barang dan jumlah unit sebelum melanjutkan pengajuan.</p></div><a class="btn btn-secondary" href="{{ route('inventory-items.index') }}"><i class="fa-solid fa-plus"></i> Tambah barang</a></div>
 @php($totalUnits=$cart->sum())
-@if($items->isEmpty())<section class="panel"><div class="empty-state"><i class="fa-solid fa-cart-shopping"></i><strong>Keranjang masih kosong</strong><span>Pilih barang dari daftar inventaris untuk memulai pengajuan.</span><a class="btn btn-primary" href="{{ route('inventory-items.index') }}">Lihat inventaris</a></div></section>
+@if($items->isEmpty())<section class="panel cart-empty-panel"><div class="cart-empty-state"><span class="cart-empty-icon"><i class="fa-solid fa-cart-shopping"></i></span><div class="cart-empty-copy"><h2>Keranjang masih kosong</h2><p>Pilih barang dari inventaris untuk memulai pengajuan.</p></div><a class="btn btn-primary" href="{{ route('inventory-items.index') }}">Lihat inventaris <i class="fa-solid fa-arrow-right"></i></a></div></section>
 @else
 <form method="POST" action="{{ route('loan-cart.update') }}" class="panel">@csrf @method('PUT')
 <div class="cart-summary"><div><span>Jenis barang</span><strong>{{ $items->count() }}</strong></div><div><span>Total unit diminta</span><strong>{{ $totalUnits }}</strong></div></div>
@@ -14,4 +14,22 @@
 @endif
 @foreach($cart as $id=>$qty)<form id="remove-{{ $id }}" method="POST" action="{{ route('loan-cart.remove',$id) }}" hidden>@csrf @method('DELETE')</form>@endforeach
 @push('styles')<style>.cart-summary{display:flex;gap:12px;margin-bottom:18px}.cart-summary>div{flex:1;padding:15px;background:var(--surface-2);border:1px solid var(--line);border-radius:11px}.cart-summary span,.cart-quantity label{display:block;color:var(--muted);font-size:10px}.cart-summary strong{font-size:24px}.cart-items{display:grid;gap:10px}.cart-item{display:grid;grid-template-columns:1fr 130px auto;gap:16px;align-items:center;padding:15px;border:1px solid var(--line);border-radius:12px}.cart-item h3{font-size:14px;margin:4px 0 8px}.cart-quantity input{margin-top:5px}.cart-update{margin-top:15px}.cart-update span{font-size:10px}.sop-consent{border-color:var(--teal)}.sop-preview{padding:14px;background:var(--surface-2);border-radius:10px;font-size:11px}.sop-preview p{margin:0 0 8px;color:var(--muted)}.sop-preview a{font-weight:700}.sop-accept-form{display:flex;justify-content:space-between;align-items:center;gap:18px;margin-top:16px}.sop-check{display:flex;align-items:flex-start;gap:10px;max-width:700px}.sop-check input{margin-top:3px}.sop-check strong,.sop-check small{display:block}.sop-check strong{font-size:12px}.sop-check small{font-size:10px;color:var(--muted);margin-top:4px}@media(max-width:650px){.cart-item{grid-template-columns:1fr 100px}.cart-item>button{grid-column:1/-1;justify-self:start}.sop-accept-form{align-items:stretch;flex-direction:column}.cart-summary{gap:8px}}</style>@endpush
+@push('styles')
+<style>
+.panel.cart-empty-panel { padding: 0; }
+.cart-empty-state { display: grid; grid-template-columns: 52px minmax(0,1fr) auto; align-items: center; gap: 18px; padding: 22px 24px; text-align: left; }
+.cart-empty-icon { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 14px; background: var(--teal-soft); color: var(--navy); font-size: 19px; }
+.cart-empty-copy h2 { margin: 0 0 4px; font-size: 19px; line-height: 1.3; }
+.cart-empty-copy p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.cart-empty-state .btn { white-space: nowrap; }
+
+@media(max-width:650px) {
+    .cart-empty-state { grid-template-columns: 42px minmax(0,1fr); gap: 12px; padding: 18px; }
+    .cart-empty-icon { width: 40px; height: 40px; border-radius: 12px; font-size: 16px; }
+    .cart-empty-copy h2 { font-size: 17px; }
+    .cart-empty-copy p { font-size: 13px; }
+    .cart-empty-state .btn { grid-column: 2; justify-self: start; }
+}
+</style>
+@endpush
 @endsection

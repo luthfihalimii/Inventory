@@ -1,11 +1,156 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ $reportTitle }} · ENT Inventory</title>
-<style>
-:root{font-family:Arial,Helvetica,sans-serif;color:#182536}*{box-sizing:border-box}body{margin:0;background:#eef2f6;padding:28px}.sheet{max-width:1100px;margin:0 auto;background:#fff;padding:34px 38px;box-shadow:0 8px 32px #152a401a;border-radius:12px}.brand{display:flex;align-items:center;gap:14px;border-bottom:3px solid #1e5269;padding-bottom:18px}.brand img{width:58px;height:58px;object-fit:contain}.brand strong{display:block;font-size:17px;letter-spacing:.02em}.brand span{font-size:10px;color:#657487;letter-spacing:.12em}.heading{display:flex;justify-content:space-between;gap:20px;align-items:flex-end;margin:24px 0 18px}.heading h1{font-size:24px;margin:0 0 6px}.heading p{margin:0;color:#657487;font-size:12px}.meta{text-align:right;color:#657487;font-size:10px;line-height:1.7}.summary{display:flex;gap:10px;margin:18px 0}.summary div{padding:12px 15px;background:#f1f6f8;border:1px solid #dce7eb;border-radius:9px;min-width:140px}.summary small{display:block;color:#657487;font-size:10px}.summary strong{font-size:18px}.table-wrap{overflow:visible}table{width:100%;border-collapse:collapse;font-size:10px}thead{display:table-header-group}th{background:#183d50;color:#fff;text-align:left;font-size:9px;letter-spacing:.05em;text-transform:uppercase;padding:10px 9px}td{padding:9px;border-bottom:1px solid #e5ebef;vertical-align:top}tbody tr:nth-child(even){background:#f7f9fa}.footer{display:flex;justify-content:space-between;border-top:1px solid #dce4e9;margin-top:24px;padding-top:12px;color:#748294;font-size:9px}.actions{display:flex;gap:8px;margin:0 auto 14px;max-width:1100px}.btn{border:0;border-radius:7px;padding:10px 14px;background:#173f53;color:#fff;text-decoration:none;font-size:12px;cursor:pointer}.btn.secondary{background:#e7edf1;color:#23394a}.empty{padding:30px;text-align:center;color:#657487}@page{size:A4 landscape;margin:12mm;@bottom-right{content:"Halaman " counter(page) " dari " counter(pages);font-size:8px;color:#748294}}@media print{body{padding:0;background:#fff}.sheet{max-width:none;box-shadow:none;border-radius:0;padding:0}.actions{display:none}.heading{margin-top:16px}tr{break-inside:avoid}body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
-</style></head><body>
-<div class="actions"><button class="btn" onclick="window.print()">Cetak / Simpan sebagai PDF</button><button class="btn secondary" onclick="history.back()">Kembali</button></div>
-<main class="sheet"><header class="brand"><img src="{{ asset('images/ent-logo.svg') }}" alt="Logo ENT"><div><strong>EEPIS News & Network Team</strong><span>ENT INVENTORY MANAGEMENT SYSTEM</span></div></header>
-<div class="heading"><div><h1>{{ $reportTitle }}</h1><p>{{ $subtitle ?? 'Laporan sistem inventaris dan peminjaman ENT' }}</p></div><div class="meta">Dicetak: {{ now()->format('d/m/Y H:i') }} WIB<br>Dokumen internal · ENT</div></div>
-@if(isset($summary) && count($summary))<div class="summary">@foreach($summary as $label=>$value)<div><small>{{ $label }}</small><strong>{{ $value }}</strong></div>@endforeach</div>@endif
-<div class="table-wrap"><table><thead><tr>@foreach($columns as $column)<th>{{ $column }}</th>@endforeach</tr></thead><tbody>@forelse($rows as $row)<tr>@foreach($row as $cell)<td>{{ $cell ?? '—' }}</td>@endforeach</tr>@empty<tr><td class="empty" colspan="{{ count($columns) }}">Tidak ada data untuk ditampilkan.</td></tr>@endforelse</tbody></table></div>
-<footer class="footer"><span>ENT Inventory · Dokumen yang dihasilkan sistem</span><span>Halaman dicetak melalui browser · {{ now()->format('Y') }}</span></footer></main><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),350));</script></body></html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ $reportTitle }} · ENT Inventory</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 28px; background: #edf1f4; color: #17212b; font-family: "Times New Roman", Times, serif; }
+        .sheet { max-width: 1240px; margin: 0 auto; padding: 30px 34px; background: #fff; box-shadow: 0 8px 30px rgba(20,35,48,.12); }
+        .actions { display: flex; max-width: 1240px; gap: 8px; margin: 0 auto 14px; }
+        .btn { padding: 10px 14px; border: 1px solid #1d3445; border-radius: 5px; background: #1d3445; color: #fff; font: 600 12px Arial, Helvetica, sans-serif; cursor: pointer; }
+        .btn.secondary { background: #fff; color: #1d3445; }
+        .letterhead { display: grid; grid-template-columns: 132px 5px minmax(0, 1fr); align-items: center; gap: 17px; padding: 0 0 17px; border-bottom: 2px solid #17212b; }
+        .letterhead-logo { display: grid; place-items: center; }
+        .letterhead-logo img { display: block; width: 124px; height: 100px; object-fit: contain; }
+        .letterhead-rule { width: 5px; height: 94px; background: #194a75; box-shadow: 7px 6px 0 #28abb3; }
+        .letterhead-copy { min-width: 0; font-family: Arial, Helvetica, sans-serif; }
+        .letterhead-copy h2, .letterhead-copy strong { display: block; margin: 0; color: #15191e; font-weight: 800; line-height: 1.3; }
+        .letterhead-copy h2 { font-size: 16px; letter-spacing: .045em; }
+        .letterhead-copy strong { margin-top: 3px; font-size: 14px; }
+        .letterhead-copy p { margin: 7px 0 5px; font-size: 11px; }
+        .contacts { display: flex; flex-wrap: wrap; gap: 4px 13px; color: #263d52; font-size: 10px; }
+        .report-title { margin: 20px 0 14px; text-align: center; }
+        .report-title h1 { display: inline-block; margin: 0; border-bottom: 1px solid currentColor; font-size: 20px; line-height: 1.3; text-transform: uppercase; }
+        .report-title p { margin: 5px 0 0; color: #38444e; font-size: 11px; }
+        .report-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 28px; margin: 0 0 12px; font-size: 11px; }
+        .report-meta div { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 8px; }
+        .report-meta span { color: #37424c; }
+        .report-meta strong { font-weight: 600; overflow-wrap: anywhere; }
+        .summary { display: flex; flex-wrap: wrap; gap: 7px 22px; margin: 12px 0; padding: 9px 0; border-top: 1px solid #6f7a82; border-bottom: 1px solid #6f7a82; font-size: 10px; }
+        .summary strong { margin-right: 4px; }
+        .table-wrap { overflow: visible; }
+        table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 10px; }
+        thead { display: table-header-group; }
+        th, td { padding: 7px 6px; border: 1px solid #252b30; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+        th { background: #f1f3f4; font-size: 9px; font-weight: 700; text-align: center; text-transform: uppercase; }
+        tbody tr:nth-child(even) { background: #f8f9fa; }
+        .row-number { width: 38px; text-align: center; white-space: nowrap; }
+        .empty { padding: 24px; text-align: center; color: #4b5964; }
+        .footer { margin-top: 18px; color: #4b5964; font: 9px Arial, Helvetica, sans-serif; }
+        .footer-copy { display: flex; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 1px solid #6f7a82; }
+        .footer-accent { display: flex; align-items: center; gap: 8px; height: 11px; margin-top: 20px; }
+        .footer-accent span { display: block; height: 11px; }
+        .footer-accent .gold { width: 13px; background: #a7863d; }
+        .footer-accent .teal { width: 56px; background: #28abb3; }
+        .footer-accent .navy { flex: 1; background: #194a75; }
+        @page { size: A4 landscape; margin: 10mm; @bottom-right { content: "Halaman " counter(page) " dari " counter(pages); font-size: 8px; color: #4b5964; } }
+        @media (max-width: 700px) {
+            body { padding: 12px; }
+            .sheet { padding: 20px 14px; }
+            .letterhead { grid-template-columns: 78px 4px minmax(0, 1fr); gap: 12px; }
+            .letterhead-logo img { width: 76px; height: 78px; }
+            .letterhead-rule { height: 78px; }
+            .letterhead-copy h2 { font-size: 12px; }
+            .letterhead-copy strong { font-size: 10px; }
+            .letterhead-copy p, .contacts { font-size: 9px; }
+            .report-meta { grid-template-columns: 1fr; gap: 6px; }
+            .table-wrap { overflow-x: auto; }
+            table { min-width: 700px; }
+        }
+        @media (max-width: 420px) {
+            .letterhead { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+            .letterhead-rule { display: none; }
+            .letterhead-copy h2 { font-size: 14px; }
+            .letterhead-copy strong { font-size: 11px; }
+            .contacts { justify-content: center; }
+            .report-meta div { grid-template-columns: 105px minmax(0, 1fr); }
+        }
+        @media print {
+            body { padding: 0; background: #fff; }
+            .sheet { max-width: none; padding: 0; box-shadow: none; }
+            .actions { display: none; }
+            .table-wrap { overflow: visible; }
+            table { min-width: 0; }
+            tr { break-inside: avoid; }
+            body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+        }
+    </style>
+</head>
+<body>
+    <div class="actions">
+        <button class="btn" type="button" onclick="window.print()">Cetak / Simpan sebagai PDF</button>
+        <button class="btn secondary" type="button" onclick="history.back()">Kembali</button>
+    </div>
+    <main class="sheet">
+        <header class="letterhead">
+            <div class="letterhead-logo">
+                <img src="{{ asset('images/ent-logo.svg') }}" alt="Logo EEPIS News and Network Team">
+            </div>
+            <div class="letterhead-rule" aria-hidden="true"></div>
+            <div class="letterhead-copy">
+                <h2>EEPIS NEWS AND NETWORK TEAM</h2>
+                <strong>POLITEKNIK ELEKTRONIKA NEGERI SURABAYA</strong>
+                <p>Ruang ENT, Kampus PENS, Jl. Raya ITS, Sukolilo, Surabaya 60111</p>
+                <div class="contacts">
+                    <span>ent.pens.ac.id</span>
+                    <span>ent.eepis@gmail.com</span>
+                    <span>youtube.com/penstv</span>
+                    <span>@entcrews</span>
+                </div>
+            </div>
+        </header>
+        <section class="report-title">
+            <h1>{{ $reportTitle }}</h1>
+            <p>{{ $subtitle ?? 'Laporan sistem inventaris dan peminjaman ENT' }}</p>
+        </section>
+        <section class="report-meta" aria-label="Informasi dokumen">
+            <div>
+                <span>Tanggal cetak</span>
+                <strong>{{ now()->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') }} WIB</strong>
+            </div>
+            <div>
+                <span>Jumlah baris data</span>
+                <strong>{{ count($rows) }}</strong>
+            </div>
+        </section>
+        @if(isset($summary) && count($summary))
+            <section class="summary" aria-label="Ringkasan laporan">
+                @foreach($summary as $label => $value)
+                    <span><strong>{{ $label }}:</strong> {{ $value }}</span>
+                @endforeach
+            </section>
+        @endif
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th class="row-number">No.</th>@foreach($columns as $column)<th>{{ $column }}</th>@endforeach</tr>
+                </thead>
+                <tbody>
+                    @forelse($rows as $row)
+                        <tr>
+                            <td class="row-number">{{ $loop->iteration }}</td>
+                            @foreach($row as $cell)<td>{{ $cell ?? '—' }}</td>@endforeach
+                        </tr>
+                    @empty
+                        <tr><td class="empty" colspan="{{ count($columns) + 1 }}">Tidak ada data untuk ditampilkan.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        <footer class="footer">
+            <div class="footer-copy">
+                <span>ENT Inventory · Dokumen yang dihasilkan sistem</span>
+                <span>Dokumen internal · {{ now()->format('Y') }}</span>
+            </div>
+            <div class="footer-accent" aria-hidden="true">
+                <span class="gold"></span>
+                <span class="teal"></span>
+                <span class="navy"></span>
+            </div>
+        </footer>
+    </main>
+    <script>window.addEventListener('load', () => setTimeout(() => window.print(), 350));</script>
+</body>
+</html>

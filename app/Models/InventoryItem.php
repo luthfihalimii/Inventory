@@ -15,6 +15,7 @@ class InventoryItem extends Model
         'kode_item',
         'nama',
         'deskripsi',
+        'foto_path',
         'kategori_id',
         'status',
     ];

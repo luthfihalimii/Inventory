@@ -14,7 +14,6 @@
     'loan-requests.create'=>['Peminjaman','loan-requests.index','Ajukan peminjaman'],
     'loan-requests.show'=>['Peminjaman','loan-requests.index','Detail pengajuan'],
     'return-records.show'=>['Pengembalian','return-records.index','Detail pengembalian'],
-    'maintenance-records.create'=>['Pemeliharaan','maintenance-records.index','Tambah catatan'],
     'announcements.create'=>['Pengumuman','announcements.index','Buat pengumuman'],
     'announcements.edit'=>['Pengumuman','announcements.index','Edit pengumuman'],
   ];

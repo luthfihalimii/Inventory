@@ -17,6 +17,7 @@
         class="card"
         method="POST"
         action="{{ route('inventory-items.store') }}"
+        enctype="multipart/form-data"
     >
         @csrf
 

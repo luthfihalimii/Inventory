@@ -44,8 +44,8 @@
         <div><span class="muted">Kode pengajuan</span><p><strong>{{ $loan->kode_pengajuan }}</strong></p></div>
         <div><span class="muted">Pengaju</span><p>{{ $loan->user?->member?->nama ?? $loan->user?->username ?? '—' }}</p></div>
         <div><span class="muted">Kategori</span><p>{{ $loan->kategori === 'URGENT' ? 'Mendadak' : 'Terjadwal' }}</p></div>
-        <div><span class="muted">Waktu mulai</span><p>{{ $loan->waktu_mulai?->format('d M Y H:i') ?? '—' }}</p></div>
-        <div><span class="muted">Waktu selesai</span><p>{{ $loan->waktu_selesai?->format('d M Y H:i') ?? '—' }}</p></div>
+        <div><span class="muted">Waktu mulai</span><p>{{ $loan->waktu_mulai?->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') ?? '—' }} WIB</p></div>
+        <div><span class="muted">Waktu selesai</span><p>{{ $loan->waktu_selesai?->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') ?? '—' }} WIB</p></div>
         <div style="grid-column:1/-1"><span class="muted">Catatan peminjam</span><p>{{ $loan->catatan ?: '—' }}</p></div>
         @if($loan->status === 'REJECTED')
             <div style="grid-column:1/-1">
@@ -73,7 +73,7 @@
 @if($loan->cancellationRequests->isNotEmpty())
 <section class="card"><h2>Riwayat permohonan pembatalan</h2><div class="activity-list">
 @foreach($loan->cancellationRequests as $cancellation)
-<div class="activity-item"><div><strong>{{ $cancellation->status === 'PENDING' ? 'Menunggu keputusan' : ($cancellation->status === 'APPROVED' ? 'Disetujui' : 'Ditolak') }}</strong><p class="muted">Diajukan oleh {{ $cancellation->requester?->member?->nama ?? $cancellation->requester?->username ?? 'Pengguna' }} · {{ $cancellation->created_at?->format('d/m/Y H:i') }}</p><p>Alasan: {{ $cancellation->reason }}</p>@if($cancellation->review_reason)<p class="muted">Catatan Korlab: {{ $cancellation->review_reason }}</p>@endif</div><span class="status {{ $cancellation->status === 'PENDING' ? 'status-warning' : ($cancellation->status === 'APPROVED' ? 'status-success' : 'status-danger') }}">{{ $cancellation->status }}</span></div>
+<div class="activity-item"><div><strong>{{ $cancellation->status === 'PENDING' ? 'Menunggu keputusan' : ($cancellation->status === 'APPROVED' ? 'Disetujui' : 'Ditolak') }}</strong><p class="muted">Diajukan oleh {{ $cancellation->requester?->member?->nama ?? $cancellation->requester?->username ?? 'Pengguna' }} · {{ $cancellation->created_at?->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') }} WIB</p><p>Alasan: {{ $cancellation->reason }}</p>@if($cancellation->review_reason)<p class="muted">Catatan Korlab: {{ $cancellation->review_reason }}</p>@endif</div><span class="status {{ $cancellation->status === 'PENDING' ? 'status-warning' : ($cancellation->status === 'APPROVED' ? 'status-success' : 'status-danger') }}">{{ $cancellation->status }}</span></div>
 @endforeach
 </div></section>
 @endif
@@ -154,7 +154,7 @@
         <div class="form-grid">
             <div>
                 <span class="muted">Jadwal pengembalian semula</span>
-                <p><strong>{{ $loan->waktu_selesai?->format('d M Y, H:i') }} WIB</strong></p>
+                <p><strong>{{ $loan->waktu_selesai?->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') }} WIB</strong></p>
             </div>
             <div class="field">
                 <label for="waktu_pengembalian_diminta">Waktu pengembalian yang direncanakan <span class="required">*</span></label>
@@ -198,12 +198,12 @@
     <h2>Status pengembalian</h2>
     <div class="form-grid">
         <div><span class="muted">Status</span><p><span class="status status-info">{{ str_replace('_', ' ', $loan->returnRecord->status) }}</span></p></div>
-        <div><span class="muted">Waktu pengembalian yang diminta</span><p><strong>{{ $loan->returnRecord->waktu_pengembalian_diminta?->format('d M Y, H:i') ?? '—' }} WIB</strong></p></div>
-        <div><span class="muted">Pengajuan dikirim</span><p>{{ $loan->returnRecord->waktu_pengajuan?->format('d M Y, H:i') ?? '—' }}</p></div>
+        <div><span class="muted">Waktu pengembalian yang diminta</span><p><strong>{{ $loan->returnRecord->waktu_pengembalian_diminta?->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') ?? '—' }} WIB</strong></p></div>
+        <div><span class="muted">Pengajuan dikirim</span><p>{{ $loan->returnRecord->waktu_pengajuan?->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') ?? '—' }} WIB</p></div>
         @if($loan->returnRecord->waktu_pengembalian_diminta && $loan->returnRecord->waktu_pengembalian_diminta->lt($loan->waktu_selesai))
             <div style="grid-column:1/-1" class="early-return-notice">
                 <strong>Pengembalian lebih awal dari jadwal</strong>
-                <p>Jadwal semula: {{ $loan->waktu_selesai?->format('d M Y, H:i') }} WIB. Waktu yang diminta: {{ $loan->returnRecord->waktu_pengembalian_diminta->format('d M Y, H:i') }} WIB.</p>
+                <p>Jadwal semula: {{ $loan->waktu_selesai?->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') }} WIB. Waktu yang diminta: {{ $loan->returnRecord->waktu_pengembalian_diminta->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') }} WIB.</p>
             </div>
         @endif
     </div>
@@ -221,7 +221,7 @@
                     <strong>{{ str_replace('_', ' ', $history->status_sesudahnya) }}</strong>
                     <p class="muted">{{ $history->changedBy?->member?->nama ?? $history->changedBy?->username ?? 'Sistem' }}</p>
                 </div>
-                <span class="muted">{{ $history->waktu_perubahan?->format('d/m/Y H:i') ?? $history->created_at?->format('d/m/Y H:i') }}</span>
+                <span class="muted">{{ ($history->waktu_perubahan ?? $history->created_at)?->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') }} WIB</span>
             </div>
         @endforeach
     </div>

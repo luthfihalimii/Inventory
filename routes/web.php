@@ -1,25 +1,26 @@
 <?php
 
-use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\AccountSettingsController;
+use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\CommentController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InventoryItemController;
-use App\Http\Controllers\LoanCartController;
-use App\Http\Controllers\ItemIssueReportController;
+use App\Http\Controllers\InventoryItemImportController;
 use App\Http\Controllers\InventoryUnitController;
 use App\Http\Controllers\InventoryUnitImportController;
 use App\Http\Controllers\ItemCategoryController;
+use App\Http\Controllers\ItemIssueReportController;
+use App\Http\Controllers\LoanCartController;
 use App\Http\Controllers\LoanRequestController;
-use App\Http\Controllers\MaintenanceRecordController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\MemberExportController;
 use App\Http\Controllers\MemberImportController;
 use App\Http\Controllers\MonitoringExportController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ReturnRecordController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -55,7 +56,7 @@ Route::middleware('auth')->group(function () {
     Route::patch('/item-issues/{itemIssue}', [ItemIssueReportController::class, 'update'])->middleware('role:ADMIN')->name('item-issues.update');
     Route::get('/account/settings', [AccountSettingsController::class, 'edit'])->name('account.settings');
     Route::put('/account/settings', [AccountSettingsController::class, 'update'])->name('account.settings.update');
-    Route::post('/session/keepalive', fn (\Illuminate\Http\Request $request) => response()->json(['ok' => true]))->name('session.keepalive');
+    Route::post('/session/keepalive', fn (Request $request) => response()->json(['ok' => true]))->name('session.keepalive');
     Route::view('/sop', 'pages.sop')->name('sop');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
@@ -64,13 +65,15 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:ADMIN')->group(function () {
         Route::get('/inventory-items/create', [InventoryItemController::class, 'create'])
             ->name('inventory-items.create');
-        Route::get('/inventory-items/import', [\App\Http\Controllers\InventoryItemImportController::class, 'index'])->name('inventory-items.import');
-        Route::get('/inventory-items/import/template', [\App\Http\Controllers\InventoryItemImportController::class, 'template'])->name('inventory-items.import.template');
-        Route::post('/inventory-items/import', [\App\Http\Controllers\InventoryItemImportController::class, 'store'])->name('inventory-items.import.store');
+        Route::get('/inventory-items/import', [InventoryItemImportController::class, 'index'])->name('inventory-items.import');
+        Route::get('/inventory-items/import/template', [InventoryItemImportController::class, 'template'])->name('inventory-items.import.template');
+        Route::post('/inventory-items/import', [InventoryItemImportController::class, 'store'])->name('inventory-items.import.store');
     });
 
     Route::middleware('role:USER,ADMIN,SUPER_ADMIN')->group(function () {
         // Inventaris dapat dilihat semua role; pengelolaan dibatasi di bawah.
+        Route::get('/inventory-items/{inventoryItem}/quick-view', [InventoryItemController::class, 'quickView'])
+            ->name('inventory-items.quick-view');
         Route::get('/inventory-items', [InventoryItemController::class, 'index'])
             ->name('inventory-items.index');
         Route::get('/inventory-items/{inventoryItem}', [InventoryItemController::class, 'show'])
@@ -82,13 +85,16 @@ Route::middleware('auth')->group(function () {
         Route::get('/loan-requests/{loanRequest}', [LoanRequestController::class, 'show'])
             ->whereNumber('loanRequest')
             ->name('loan-requests.show');
+        Route::get('/loan-requests/{loanRequest}/quick-view', [LoanRequestController::class, 'quickView'])
+            ->whereNumber('loanRequest')
+            ->name('loan-requests.quick-view');
 
         Route::get('/return-records', [ReturnRecordController::class, 'index'])
             ->name('return-records.index');
         Route::get('/return-records/{returnRecord}', [ReturnRecordController::class, 'show'])->name('return-records.show');
         Route::get('/return-photos/{returnPhoto}', [ReturnRecordController::class, 'photo'])->name('return-photos.show');
 
-        Route::get('/announcements', [AnnouncementController::class, 'index'])->name('announcements.index');
+        Route::get('/announcements', fn () => redirect()->route('notifications.index'))->name('announcements.index');
         Route::get('/announcements/images/{filename}', [AnnouncementController::class, 'showImage'])->name('announcements.images.show');
 
         Route::post('/loan-requests/{loanRequest}/comments', [CommentController::class, 'store'])
@@ -148,16 +154,6 @@ Route::middleware('auth')->group(function () {
         Route::post('/item-categories/{itemCategory}/deactivate', [ItemCategoryController::class, 'deactivate'])
             ->name('item-categories.deactivate');
 
-
-        Route::get('/maintenance-records', [MaintenanceRecordController::class, 'index'])
-            ->name('maintenance-records.index');
-        Route::get('/maintenance-records/create', [MaintenanceRecordController::class, 'create'])
-            ->name('maintenance-records.create');
-        Route::post('/maintenance-records', [MaintenanceRecordController::class, 'store'])
-            ->name('maintenance-records.store');
-        Route::put('/maintenance-records/{maintenanceRecord}', [MaintenanceRecordController::class, 'update'])
-            ->name('maintenance-records.update');
-
         // Keputusan peminjaman
         Route::post('/loan-requests/{loanRequest}/approve', [LoanRequestController::class, 'approve'])
             ->name('loan-requests.approve');
@@ -181,6 +177,8 @@ Route::middleware('auth')->group(function () {
     | ADMIN dan SUPER_ADMIN: pengumuman dan audit.
     */
     Route::middleware('role:ADMIN,SUPER_ADMIN')->group(function () {
+        Route::get('/reports', [MonitoringExportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/export', [MonitoringExportController::class, 'export'])->name('reports.export');
         Route::get('/reports/export/inventory', [MonitoringExportController::class, 'inventory'])->name('reports.export.inventory');
         Route::get('/reports/export/loans', [MonitoringExportController::class, 'loans'])->name('reports.export.loans');
         Route::get('/announcements/create', [AnnouncementController::class, 'create'])
@@ -194,14 +192,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/announcements/{announcement}/deactivate', [AnnouncementController::class, 'deactivate'])
             ->name('announcements.deactivate');
 
-        Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
-        Route::get('/audit-logs/export', [AuditLogController::class, 'export'])->name('audit-logs.export');
     });
 
     /*
     | SUPER_ADMIN/WM: manajemen anggota. Tidak diberi route keputusan transaksi.
     */
     Route::middleware('role:SUPER_ADMIN')->group(function () {
+        Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
+        Route::get('/audit-logs/export', [AuditLogController::class, 'export'])->name('audit-logs.export');
         Route::get('/members', [MemberController::class, 'index'])->name('members.index');
         Route::get('/members/export', [MemberExportController::class, 'export'])->name('members.export');
         Route::get('/members/import', [MemberImportController::class, 'index'])->name('members.import');
