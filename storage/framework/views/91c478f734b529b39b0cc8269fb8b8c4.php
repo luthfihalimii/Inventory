@@ -1,0 +1,7 @@
+<?php $__env->startSection('title','Detail Anggota'); ?>
+<?php $__env->startSection('content'); ?>
+<div class="page-head"><div><h1>Detail Anggota</h1><p class="sub">Identitas, status, akun, dan riwayat jabatan anggota.</p></div></div>
+<section class="card"><h2><?php echo e($member->nama); ?></h2><p><strong>Kode:</strong> <?php echo e($member->kode ?? '—'); ?></p><p><strong>NRP:</strong> <?php echo e($member->nrp ?? '—'); ?></p><p><strong>Divisi:</strong> <?php echo e($member->division?->nama ?? '—'); ?></p><p><strong>Jabatan:</strong> <?php echo e($member->position?->nama ?? '—'); ?></p><p><strong>Generasi:</strong> <?php echo e($member->generation?->nama ?? '—'); ?></p><p><strong>Status:</strong> <?php echo e($member->status); ?></p><a class="btn" href="<?php echo e(route('members.edit',$member)); ?>">Edit anggota</a></section><section class="card"><h2>Akun terhubung</h2><?php $__currentLoopData = $member->accounts; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $account): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?><p><?php echo e($account->username); ?> · <?php echo e($account->roles->pluck('nama')->join(', ')); ?> · <?php echo e($account->status); ?></p><?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?></section>
+<?php $__env->stopSection(); ?>
+
+<?php echo $__env->make('layouts.app', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH C:\wamp64\www\inventarisENT\resources\views/members/show.blade.php ENDPATH**/ ?>

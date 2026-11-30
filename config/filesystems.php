@@ -38,6 +38,15 @@ return [
             'report' => false,
         ],
 
+        // Disk privat untuk foto pengembalian (storage/app/private).
+        'private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+            'serve' => false,
+            'throw' => true,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

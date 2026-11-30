@@ -137,7 +137,7 @@
         <span class="status status-info">Dapat diajukan</span>
     </div>
 
-    <div class="return-sop-note"><strong><i class="fa-solid fa-clipboard-list"></i> Sebelum mengajukan pengembalian</strong><p>Periksa kondisi dan kelengkapan barang, tentukan waktu pengembalian, lalu sertakan foto bila diperlukan. Pengembalian baru selesai setelah diperiksa dan diverifikasi Korlab.</p><a href="{{ route('sop') }}#sop-pengembalian" target="_blank" rel="noopener">Baca SOP pengembalian <i class="fa-solid fa-arrow-up-right-from-square"></i></a></div>
+    <div class="return-sop-note"><strong><i class="fa-solid fa-clipboard-list"></i> Sebelum mengajukan pengembalian</strong><p>Periksa kondisi dan kelengkapan barang, tentukan waktu pengembalian, lalu lampirkan foto kondisi barang (wajib). Pengembalian baru selesai setelah diperiksa dan diverifikasi Korlab.</p><a href="{{ route('sop') }}#sop-pengembalian" target="_blank" rel="noopener">Baca SOP pengembalian <i class="fa-solid fa-arrow-up-right-from-square"></i></a></div>
     @if($errors->has('waktu_pengembalian_diminta') || $errors->has('konfirmasi_pengembalian_awal') || $errors->has('photos') || $errors->has('photos.0'))
         <div class="alert alert-danger" role="alert">
             <strong>Periksa kembali data pengembalian.</strong>

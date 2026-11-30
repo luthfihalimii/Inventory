@@ -116,7 +116,7 @@ class ReturnRecordController extends Controller
             ]);
 
             foreach ($request->file('photos', []) as $photo) {
-                $path = $photo->store('return-photos', 'local');
+                $path = $photo->store('return-photos', 'private');
                 ReturnPhoto::create([
                     'return_record_id' => $record->id,
                     'file_path' => $path,
@@ -178,11 +178,16 @@ class ReturnRecordController extends Controller
         $user = $request->user();
         $isManager = $user->roles()->whereIn('nama', ['ADMIN', 'SUPER_ADMIN'])->exists();
         abort_unless($isManager || $record->diajukan_oleh === $user->id, 403);
-        abort_unless(Storage::disk('local')->exists($returnPhoto->file_path), 404);
-        $path = Storage::disk('local')->path($returnPhoto->file_path);
+        abort_unless(Storage::disk('private')->exists($returnPhoto->file_path), 404);
+        $path = Storage::disk('private')->path($returnPhoto->file_path);
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($path);
         abort_unless(in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true), 404);
-        return response()->file($path, ['Content-Type' => $mime, 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store']);
+        return response()->file($path, [
+            'Content-Type' => $mime,
+            'Content-Disposition' => 'inline; filename="'.basename($path).'"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     /**

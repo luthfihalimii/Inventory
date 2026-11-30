@@ -29,11 +29,32 @@ class MemberController extends Controller
         if ($request->filled('status')) $query->where('members.status',$request->status);
         return view('members.index', ['divisions' => Division::orderBy('nama')->get(), 'generations' => Generation::orderBy('nama')->get(), 'members'=>$query
             ->leftJoin('generations as member_generations', 'members.generasi_id', '=', 'member_generations.id')
-            ->leftJoin('divisions as member_divisions', 'members.divisi_id', '=', 'member_divisions.id')
+            ->leftJoin('positions as member_positions', 'members.jabatan_id', '=', 'member_positions.id')
             ->select('members.*')
-            ->orderBy('member_generations.nama')
-            ->orderBy('member_divisions.nama')
-            ->orderBy('members.nama')
+            ->orderBy('member_generations.nama', 'asc')
+            ->orderByRaw("CASE member_positions.nama
+                WHEN 'Ketua' THEN 1
+                WHEN 'Wakil' THEN 2
+                WHEN 'Sekretaris' THEN 3
+                WHEN 'Sekretaris 1' THEN 4
+                WHEN 'Sekretaris 2' THEN 5
+                WHEN 'Bendahara' THEN 6
+                WHEN 'Koordinator PSDM' THEN 7
+                WHEN 'PSDM' THEN 8
+                WHEN 'Koordinator LAB' THEN 9
+                WHEN 'Asisten LAB' THEN 10
+                WHEN 'Redaksi' THEN 11
+                WHEN 'PIC Copywriter' THEN 12
+                WHEN 'PIC Reporter' THEN 13
+                WHEN 'PIC Fotografer' THEN 14
+                WHEN 'PIC Videografer' THEN 15
+                WHEN 'PIC Desain Grafis' THEN 16
+                WHEN 'PIC Webmaster' THEN 17
+                WHEN 'PIC Ilustrator' THEN 18
+                WHEN 'PIC Perencanaan Konten' THEN 19
+                WHEN 'Tidak Ada' THEN 20
+                ELSE 999
+            END")
             ->paginate(20)->withQueryString()]);
     }
 
@@ -45,7 +66,6 @@ class MemberController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'kode' => ['required', 'string', 'max:50', 'unique:members,kode'],
             'nrp' => ['required', 'string', 'max:30', 'unique:members,nrp'],
             'nama' => ['required', 'string', 'max:150'],
             'divisi_id' => ['required', Rule::exists('divisions', 'id')->where('status_aktif', true)],
@@ -53,24 +73,22 @@ class MemberController extends Controller
             'generasi_id' => ['required', 'exists:generations,id'],
             'status' => ['required', Rule::in(['ACTIVE', 'INACTIVE'])],
             'accounts' => ['required', 'array', 'min:1'],
-            'accounts.*.role' => ['required', 'string', Rule::in(['USER', 'ADMIN', 'SUPER_ADMIN']), 'distinct'],
-            'accounts.*.username' => ['nullable', 'string', 'max:60', 'distinct', 'unique:users,username'],
+            'accounts.*.role' => ['required', 'string', Rule::in(['USER']), 'distinct'],
             'accounts.*.password' => ['required', 'string', 'min:8'],
-            'manager_confirmation' => ['nullable', 'accepted'],
         ]);
 
+        // CRUD anggota hanya membuat akun USER. Akun ADMIN/SUPER_ADMIN
+        // dikelola melalui mekanisme pengelola tersendiri, bukan form anggota.
         $this->validateAccountIdentifiers($data['accounts']);
-        if (collect($data['accounts'])->contains(fn ($account) => in_array($account['role'] ?? '', ['ADMIN', 'SUPER_ADMIN'], true))
-            && ($data['manager_confirmation'] ?? null) !== '1') {
-            throw ValidationException::withMessages([
-                'manager_confirmation' => 'Konfirmasi khusus akun pengelola wajib disetujui.',
-            ]);
-        }
         $positionId = $data['jabatan_id'] ?: $this->noPositionId();
 
         $member = DB::transaction(function () use ($data, $positionId, $request) {
+            // Kunci generasi agar pembuatan manual dan impor tidak mengambil nomor yang sama.
+            $generation = Generation::whereKey($data['generasi_id'])->lockForUpdate()->firstOrFail();
+            $generatedCode = $this->generateMemberCode($generation);
+
             $member = Member::create([
-                'kode' => $data['kode'],
+                'kode' => $generatedCode,
                 'nrp' => $data['nrp'],
                 'nama' => $data['nama'],
                 'divisi_id' => $data['divisi_id'],
@@ -113,7 +131,6 @@ class MemberController extends Controller
     public function update(Request $request, Member $member): RedirectResponse
     {
         $data = $request->validate([
-            'kode' => ['required', 'string', 'max:50', Rule::unique('members', 'kode')->ignore($member->id)],
             'nrp' => ['required', 'string', 'max:30', Rule::unique('members', 'nrp')->ignore($member->id)],
             'nama' => ['required', 'string', 'max:150'],
             'divisi_id' => ['required', Rule::exists('divisions', 'id')->where('status_aktif', true)],
@@ -121,8 +138,7 @@ class MemberController extends Controller
             'generasi_id' => ['required', 'exists:generations,id'],
             'status' => ['required', Rule::in(['ACTIVE', 'INACTIVE'])],
             'new_accounts' => ['sometimes', 'array'],
-            'new_accounts.*.role' => ['required_with:new_accounts', 'string', Rule::in(['USER', 'ADMIN', 'SUPER_ADMIN']), 'distinct'],
-            'new_accounts.*.username' => ['nullable', 'string', 'max:60', 'distinct', 'unique:users,username'],
+            'new_accounts.*.role' => ['required_with:new_accounts', 'string', Rule::in(['USER']), 'distinct'],
             'new_accounts.*.password' => ['required_with:new_accounts', 'string', 'min:8'],
         ]);
 
@@ -133,7 +149,7 @@ class MemberController extends Controller
         DB::transaction(function () use ($request, $member, $data, $positionId) {
             $locked = Member::whereKey($member->id)->lockForUpdate()->firstOrFail();
             $locked->update([
-                'kode' => $data['kode'],
+                // Kode anggota adalah identitas permanen dan tidak dapat diedit.
                 'nrp' => $data['nrp'],
                 'nama' => $data['nama'],
                 'divisi_id' => $data['divisi_id'],
@@ -300,19 +316,54 @@ class MemberController extends Controller
         }
     }
 
+    /**
+     * Membuat kode anggota otomatis dengan pola ENT-(tahun)-(nomor urut).
+     * Nomor urut mengikuti generasi dan melanjutkan kode terbesar yang sudah ada.
+     */
+    private function generateMemberCode(Generation $generation): string
+    {
+        // Pola tahun yang dipakai ENT: Gen 19 = 2024, Gen 20 = 2025, dst.
+        // Dengan demikian generasi berikutnya tidak perlu menambah mapping manual.
+        $year = preg_match('/^Gen\\s*(\\d+)$/i', trim($generation->nama), $matches)
+            ? 2005 + (int) $matches[1]
+            : null;
+        if (! $year) {
+            throw ValidationException::withMessages([
+                'generasi_id' => 'Generasi ini belum memiliki aturan tahun kode anggota.',
+            ]);
+        }
+
+        $prefix = "ENT-{$year}-";
+        $existingCodes = Member::where('kode', 'like', $prefix . '%')
+            ->lockForUpdate()
+            ->pluck('kode');
+
+        $maxSequence = 0;
+        foreach ($existingCodes as $code) {
+            if (preg_match('/^ENT-' . $year . '-(\d+)$/', $code, $matches)) {
+                $maxSequence = max($maxSequence, (int) $matches[1]);
+            }
+        }
+
+        return sprintf('ENT-%d-%03d', $year, $maxSequence + 1);
+    }
+
     private function formOptions(): array
     {
         return [
             'divisions' => \App\Models\Division::where('status_aktif', true)->orderBy('nama')->get(),
             'positions' => Position::orderByRaw("CASE nama
-                WHEN 'Ketua' THEN 1 WHEN 'Sekretaris 1' THEN 2 WHEN 'Sekretaris 2' THEN 3
-                WHEN 'Bendahara' THEN 4 WHEN 'Koordinator LAB' THEN 5
-                WHEN 'Koordinator PSDM' THEN 6 WHEN 'PSDM' THEN 7 WHEN 'Redaksi' THEN 8
-                WHEN 'PIC Webmaster' THEN 9 WHEN 'PIC Reporter' THEN 10
-                WHEN 'PIC Videografer' THEN 11 WHEN 'PIC Fotografer' THEN 12
-                WHEN 'PIC Desain Grafis' THEN 13 WHEN 'PIC Copywriter' THEN 14
-                WHEN 'PIC Illustrator' THEN 15 WHEN 'PIC Perencanaan Konten' THEN 16
-                WHEN 'Tidak Ada' THEN 99 ELSE 50 END")->get(),
+                WHEN 'Ketua' THEN 1 WHEN 'Wakil' THEN 2
+                WHEN 'Sekretaris' THEN 3 WHEN 'Sekretaris 1' THEN 4
+                WHEN 'Sekretaris 2' THEN 5 WHEN 'Bendahara' THEN 6
+                WHEN 'Koordinator PSDM' THEN 7 WHEN 'PSDM' THEN 8
+                WHEN 'Koordinator LAB' THEN 9 WHEN 'Asisten LAB' THEN 10
+                WHEN 'Redaksi' THEN 11 WHEN 'PIC Copywriter' THEN 12
+                WHEN 'PIC Reporter' THEN 13 WHEN 'PIC Fotografer' THEN 14
+                WHEN 'PIC Videografer' THEN 15 WHEN 'PIC Desain Grafis' THEN 16
+                WHEN 'PIC Webmaster' THEN 17 WHEN 'PIC Ilustrator' THEN 18
+                WHEN 'PIC Perencanaan Konten' THEN 19 WHEN 'Tidak Ada' THEN 20
+                ELSE 999 END")->get(),
             'generations' => \App\Models\Generation::orderBy('nama')->get(),
             'roles' => Role::orderBy('nama')->get(),
         ];

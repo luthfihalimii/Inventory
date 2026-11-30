@@ -12,9 +12,19 @@
         <div><dt>Catatan pengguna</dt><dd>{{ $return->catatan_pengguna ?? '—' }}</dd></div>
     </dl>
 </section>
-<section class="panel"><h2>Foto pengembalian</h2>
+<section class="panel">
+    <h2>Foto kondisi barang saat dikembalikan</h2>
+    <p class="muted">Foto ini diunggah oleh peminjam dan hanya dapat dilihat oleh peminjam terkait serta pengelola yang berwenang.</p>
     @forelse($return->photos as $photo)
-        <a class="btn btn-secondary btn-sm" href="{{ route('return-photos.show',$photo) }}" target="_blank" rel="noopener">Lihat foto {{ $loop->iteration }}</a>
+        <a href="{{ route('return-photos.show', $photo) }}" target="_blank" rel="noopener"
+           title="Buka foto {{ $loop->iteration }}"
+           style="display:inline-block; width:min(100%, 280px); margin:8px 10px 8px 0; vertical-align:top;">
+            <img src="{{ route('return-photos.show', $photo) }}"
+                 alt="Foto kondisi barang saat pengembalian {{ $loop->iteration }}"
+                 loading="lazy"
+                 style="display:block; width:100%; height:210px; object-fit:cover; border:1px solid var(--border, #d7dee8); border-radius:12px; background:#f3f4f6;">
+            <span class="muted" style="display:block; padding-top:6px;">Foto {{ $loop->iteration }} · Klik untuk memperbesar</span>
+        </a>
     @empty
         <p class="muted">Tidak ada foto terlampir.</p>
     @endforelse

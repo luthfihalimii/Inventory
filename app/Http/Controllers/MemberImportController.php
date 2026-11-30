@@ -24,12 +24,6 @@ class MemberImportController extends Controller
      * Tahun kode untuk setiap generasi anggota.
      * Nomor urut berjalan terpisah untuk setiap tahun/generasi.
      */
-    private const GENERATION_YEARS = [
-        'Gen 19' => 2024,
-        'Gen 20' => 2025,
-        'Gen 21' => 2026,
-    ];
-
     public function index(): View
     {
         return view('members.import');
@@ -53,15 +47,43 @@ class MemberImportController extends Controller
         ]);
 
         $handle = fopen($request->file('file')->getRealPath(), 'r');
-        $header = $handle ? fgetcsv($handle) : false;
+        $header = false;
 
-        if (!$header) {
-            if ($handle) fclose($handle);
-            return back()->withErrors(['file' => 'File CSV kosong atau tidak dapat dibaca.']);
+        if ($handle) {
+            // Lewati baris kosong sebelum header CSV.
+            while (($candidate = fgetcsv($handle)) !== false) {
+                $candidate = array_map(function ($value) {
+                    $value = (string) $value;
+                    $value = preg_replace('/^\xEF\xBB\xBF/', '', $value);
+
+                    return trim($value);
+                }, $candidate);
+
+                if (count(array_filter($candidate, fn ($value) => $value !== '')) === 0) {
+                    continue;
+                }
+
+                $header = $candidate;
+                break;
+            }
         }
 
-        $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $header[0]);
-        $header = array_map(fn ($value) => trim((string) $value), $header);
+        if (!$header) {
+            if ($handle) {
+                fclose($handle);
+            }
+
+            return back()->withErrors([
+                'file' => 'File CSV kosong atau tidak dapat dibaca.'
+            ]);
+        }
+
+        // Normalisasi header agar konsisten dengan template.
+        $header = array_map(function ($value) {
+            $value = preg_replace('/^\xEF\xBB\xBF/', '', (string) $value);
+
+            return strtolower(trim($value));
+        }, $header);
 
         $required = ['nrp', 'nama', 'divisi', 'jabatan', 'generasi', 'password_awal'];
         if ($header !== $required) {
@@ -111,8 +133,8 @@ class MemberImportController extends Controller
                 continue;
             }
 
-            if (!array_key_exists($row['generasi'], self::GENERATION_YEARS)) {
-                $errors[] = "Baris {$line}: generasi tidak dikenali. Gunakan Gen 19, Gen 20, atau Gen 21.";
+            if (!preg_match('/^Gen\\s*\\d+$/i', trim($row['generasi']))) {
+                $errors[] = "Baris {$line}: format generasi tidak dikenali. Gunakan format Gen 19, Gen 20, dan seterusnya.";
                 continue;
             }
 
@@ -162,21 +184,35 @@ class MemberImportController extends Controller
         $userRole = Role::where('nama', 'USER')->firstOrFail();
 
         DB::transaction(function () use ($rows, $userRole) {
-            // Kunci record generasi untuk mencegah dua import bersamaan mengambil nomor yang sama.
-            Generation::whereIn('nama', array_keys(self::GENERATION_YEARS))
+            // Kunci hanya generasi yang dipakai dalam impor agar nomor urut tidak bentrok.
+            $generationNames = array_values(array_unique(array_column($rows, 'generasi')));
+            Generation::whereIn('nama', $generationNames)
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
 
+            // Hitung nomor urut berikutnya untuk setiap generasi dari kode yang sudah tersimpan.
             $nextNumbers = [];
-            foreach (self::GENERATION_YEARS as $generationName => $year) {
-                $prefix = "ENT-{$year}-";
-                $codes = Member::where('kode', 'like', $prefix . '%')->lockForUpdate()->pluck('kode');
-                $max = 0;
+            $generationYears = [];
 
+            foreach ($generationNames as $generationName) {
+                if (! preg_match('/^Gen\\s*(\\d+)$/i', trim($generationName), $generationMatches)) {
+                    throw new \RuntimeException("Format generasi '{$generationName}' tidak valid untuk pembuatan kode anggota.");
+                }
+
+                // Konsisten dengan aturan kode manual: Gen 19 = 2024, Gen 20 = 2025, dst.
+                $year = 2005 + (int) $generationMatches[1];
+                $generationYears[$generationName] = $year;
+
+                $prefix = "ENT-{$year}-";
+                $codes = Member::where('kode', 'like', $prefix . '%')
+                    ->lockForUpdate()
+                    ->pluck('kode');
+
+                $max = 0;
                 foreach ($codes as $code) {
-                    if (preg_match('/^ENT-' . $year . '-(\d+)$/', $code, $matches)) {
-                        $max = max($max, (int) $matches[1]);
+                    if (preg_match('/^ENT-' . $year . '-(\\d+)$/', $code, $codeMatches)) {
+                        $max = max($max, (int) $codeMatches[1]);
                     }
                 }
 
@@ -184,7 +220,7 @@ class MemberImportController extends Controller
             }
 
             foreach ($rows as $row) {
-                $year = self::GENERATION_YEARS[$row['generasi']];
+                $year = $generationYears[$row['generasi']];
                 $sequence = $nextNumbers[$row['generasi']]++;
                 $kode = sprintf('ENT-%d-%03d', $year, $sequence);
 
