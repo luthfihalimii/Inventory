@@ -38,8 +38,9 @@
                         @if($announcement->is_pinned)<span class="announcement-pinned">Disematkan</span>@endif
                         <time datetime="{{ $announcement->published_at?->toIso8601String() ?? $announcement->created_at?->toIso8601String() }}">{{ ($announcement->published_at ?? $announcement->created_at)?->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') }} WIB</time>
                     </div>
-                    <h3>{{ $announcement->judul }}</h3>
+                    <h3><a href="{{ route('announcements.show', $announcement) }}">{{ $announcement->judul }}</a></h3>
                     <p>{{ \Illuminate\Support\Str::limit(trim(strip_tags(\App\Support\AnnouncementHtmlSanitizer::clean($announcement->isi))), 220) }}</p>
+                    <a class="muted" href="{{ route('announcements.show', $announcement) }}" style="font-size:12px;font-weight:700">Baca selengkapnya <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
                 </div>
                 @if($isManager)
                     <a class="btn btn-secondary btn-sm" href="{{ route('announcements.edit', $announcement) }}" aria-label="Edit {{ $announcement->judul }}"><i class="fa-solid fa-pen" aria-hidden="true"></i></a>

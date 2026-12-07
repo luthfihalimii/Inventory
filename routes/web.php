@@ -96,6 +96,9 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/announcements', fn () => redirect()->route('notifications.index'))->name('announcements.index');
         Route::get('/announcements/images/{filename}', [AnnouncementController::class, 'showImage'])->name('announcements.images.show');
+        Route::get('/announcements/{announcement}', [AnnouncementController::class, 'show'])
+            ->whereNumber('announcement')
+            ->name('announcements.show');
 
         Route::post('/loan-requests/{loanRequest}/comments', [CommentController::class, 'store'])
             ->name('loan-requests.comments.store');

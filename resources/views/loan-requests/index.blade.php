@@ -32,7 +32,7 @@
             </div>
             <select name="status" data-searchable-select data-search-placeholder="Cari status..." style="width:auto">
                 <option value="">Semua status</option>
-                @foreach(['PENDING','APPROVED','CANCELLATION_REQUESTED','REJECTED','BORROWED','RETURN_PENDING','RETURN_ISSUE','COMPLETED','CANCELLED'] as $status)
+                @foreach(['PENDING','APPROVED','NEEDS_ADJUSTMENT','CANCELLATION_REQUESTED','REJECTED','BORROWED','RETURN_PENDING','RETURN_ISSUE','COMPLETED','CANCELLED'] as $status)
                     <option value="{{ $status }}" @selected(request('status') === $status)>{{ $status === 'CANCELLATION_REQUESTED' ? 'PERMOHONAN PEMBATALAN' : str_replace('_',' ',$status) }}</option>
                 @endforeach
             </select>
@@ -51,7 +51,7 @@
     </div>
 </section>
 
-@php($loanStatusLabels = ['PENDING' => 'Menunggu keputusan', 'APPROVED' => 'Disetujui', 'CANCELLATION_REQUESTED' => 'Pembatalan diajukan', 'REJECTED' => 'Ditolak', 'BORROWED' => 'Sedang dipinjam', 'RETURN_PENDING' => 'Menunggu pengembalian', 'RETURN_ISSUE' => 'Perlu pemeriksaan', 'COMPLETED' => 'Selesai', 'CANCELLED' => 'Dibatalkan', 'RETURN_SUBMITTED' => 'Pengembalian diajukan', 'RETURNED' => 'Dikembalikan'])
+@php($loanStatusLabels = ['PENDING' => 'Menunggu keputusan', 'APPROVED' => 'Disetujui', 'NEEDS_ADJUSTMENT' => 'Perlu penyesuaian', 'CANCELLATION_REQUESTED' => 'Pembatalan diajukan', 'REJECTED' => 'Ditolak', 'BORROWED' => 'Sedang dipinjam', 'RETURN_PENDING' => 'Menunggu pengembalian', 'RETURN_ISSUE' => 'Perlu pemeriksaan', 'COMPLETED' => 'Selesai', 'CANCELLED' => 'Dibatalkan'])
 <nav class="loan-status-summary" aria-label="Ringkasan status peminjaman">
     <a href="#ongoing-loans"><span class="loan-status-summary-icon"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i></span><span><strong>{{ $ongoingRequests->total() }}</strong><small>Berlangsung</small></span><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></a>
     <a href="#completed-loans"><span class="loan-status-summary-icon success"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span><span><strong>{{ $completedRequests->total() }}</strong><small>Selesai</small></span><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></a>
@@ -76,7 +76,7 @@
                     <td>{{ $loan->user?->member?->kode ?? '—' }} · {{ $loan->user?->member?->nama ?? $loan->user?->username ?? '—' }}</td>
                     <td><span class="status {{ $loan->kategori === 'URGENT' ? 'status-warning' : 'status-info' }}">{{ $loan->kategori === 'URGENT' ? 'Mendesak' : 'Terjadwal' }}</span></td>
                     <td>{{ $loan->waktu_mulai?->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') ?? '—' }} WIB<div class="muted" style="font-size:10px">s.d. {{ $loan->waktu_selesai?->locale('id')->translatedFormat('D, j M Y \j\a\m H.i') ?? '—' }} WIB</div></td>
-                    <td><span class="status {{ $loan->pendingCancellationRequest || $loan->status === 'PENDING' ? 'status-warning' : ($loan->status === 'RETURN_ISSUE' ? 'status-danger' : 'status-info') }}">{{ $loan->pendingCancellationRequest ? 'Pembatalan diajukan' : ($loanStatusLabels[$loan->status] ?? str_replace('_',' ',$loan->status)) }}</span></td>
+                    <td><span class="status {{ $loan->pendingCancellationRequest || in_array($loan->status, ['PENDING', 'NEEDS_ADJUSTMENT'], true) ? 'status-warning' : ($loan->status === 'RETURN_ISSUE' ? 'status-danger' : 'status-info') }}">{{ $loan->pendingCancellationRequest ? 'Pembatalan diajukan' : ($loanStatusLabels[$loan->status] ?? str_replace('_',' ',$loan->status)) }}</span></td>
                     <td><a class="btn btn-secondary btn-sm" href="{{ route('loan-requests.show',$loan) }}" data-loan-detail-url="{{ route('loan-requests.quick-view',$loan) }}" aria-label="Detail pengajuan {{ $loan->kode_pengajuan }}"><i class="fa-regular fa-eye"></i></a></td>
                 </tr>
             @empty

@@ -23,7 +23,7 @@ class NotificationController extends Controller
         }
 
         return view('notifications.index', [
-            'notifications' => $request->user()->notifications()->latest()->paginate(20),
+            'notifications' => $request->user()->notifications()->latest()->paginate(20)->withQueryString(),
             'announcements' => $announcementQuery->paginate(6, ['*'], 'announcement_page')->withQueryString(),
             'isManager' => $isManager,
         ]);

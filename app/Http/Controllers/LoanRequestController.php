@@ -24,6 +24,11 @@ class LoanRequestController extends Controller
 {
     public function index(Request $request): View
     {
+        $request->validate([
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+
         $user = $request->user();
         $isManager = $user->roles()->whereIn('nama', ['ADMIN', 'SUPER_ADMIN'])->exists();
 
@@ -69,7 +74,7 @@ class LoanRequestController extends Controller
 
         // Transaksi yang masih berada dalam alur operasional.
         $ongoingRequests = (clone $baseQuery)
-            ->whereIn('status', ['PENDING', 'APPROVED', 'BORROWED', 'RETURN_PENDING', 'RETURN_ISSUE'])
+            ->whereIn('status', ['PENDING', 'APPROVED', 'NEEDS_ADJUSTMENT', 'BORROWED', 'RETURN_PENDING', 'RETURN_ISSUE'])
             ->paginate(10, ['*'], 'ongoing_page')
             ->withQueryString();
 
@@ -222,25 +227,86 @@ class LoanRequestController extends Controller
 
     public function show(Request $request, LoanRequest $loanRequest): View
     {
-        $isManager = $request->user()->roles()
-            ->whereIn('nama', ['ADMIN', 'SUPER_ADMIN'])->exists();
+        $isAdmin = $request->user()->roles()->where('nama', 'ADMIN')->exists();
+        $isSuperAdmin = $request->user()->roles()->where('nama', 'SUPER_ADMIN')->exists();
+        $isManager = $isAdmin || $isSuperAdmin;
 
         abort_unless($isManager || $loanRequest->user_id === $request->user()->id, 403);
 
+        $loan = $loanRequest->load([
+            'user.member',
+            'decisionMaker.member',
+            'cancelledBy.member',
+            'returnRecord',
+            'details.inventoryItem',
+            'details.allocatedUnits.inventoryUnit',
+            'details.allocationHistory.inventoryUnit',
+            'statusHistories.changedBy.member',
+            'comments.user.member',
+            'cancellationRequests.requester.member',
+            'cancellationRequests.reviewer.member',
+            'pendingCancellationRequest',
+        ]);
+
+        $urgentOverrideOptions = collect();
+        $adjustmentUnitOptions = collect();
+
+        if ($isAdmin && $loan->status === 'PENDING' && $loan->kategori === 'URGENT') {
+            foreach ($loan->details as $detail) {
+                $availableCount = InventoryUnit::where('inventory_item_id', $detail->inventory_item_id)
+                    ->where('status', 'AVAILABLE')
+                    ->where('kondisi', '!=', 'DAMAGED')
+                    ->count();
+                $shortage = max(0, (int) $detail->jumlah - $availableCount);
+
+                if ($shortage > 0) {
+                    $reservedUnits = InventoryUnit::query()
+                        ->where('inventory_item_id', $detail->inventory_item_id)
+                        ->where('status', 'RESERVED')
+                        ->where('kondisi', '!=', 'DAMAGED')
+                        ->whereHas('loanDetailUnits', function ($query) use ($loan) {
+                            $query->where('status', 'ACTIVE')
+                                ->whereHas('loanDetail.loanRequest', function ($loanQuery) use ($loan) {
+                                    $loanQuery->where('status', 'APPROVED')
+                                        ->where('id', '!=', $loan->id);
+                                });
+                        })
+                        ->with(['loanDetailUnits' => fn ($query) => $query->where('status', 'ACTIVE')->with('loanDetail.loanRequest.user.member')])
+                        ->orderBy('kode_unit')
+                        ->get();
+
+                    $urgentOverrideOptions->put($detail->id, [
+                        'shortage' => $shortage,
+                        'available' => $availableCount,
+                        'units' => $reservedUnits,
+                    ]);
+                }
+            }
+        }
+
+        if ($isAdmin && $loan->status === 'NEEDS_ADJUSTMENT') {
+            foreach ($loan->details as $detail) {
+                $shortage = max(0, (int) $detail->jumlah - $detail->allocatedUnits->count());
+                if ($shortage > 0) {
+                    $availableUnits = InventoryUnit::query()
+                        ->where('inventory_item_id', $detail->inventory_item_id)
+                        ->where('status', 'AVAILABLE')
+                        ->where('kondisi', '!=', 'DAMAGED')
+                        ->orderBy('kode_unit')
+                        ->get();
+
+                    $adjustmentUnitOptions->put($detail->id, [
+                        'shortage' => $shortage,
+                        'units' => $availableUnits,
+                    ]);
+                }
+            }
+        }
+
         return view('loan-requests.show', [
-            'loan' => $loanRequest->load([
-                'user',
-                'decisionMaker',
-                'returnRecord',
-                'details.inventoryItem',
-                'details.allocatedUnits.inventoryUnit',
-                'details.allocationHistory.inventoryUnit',
-                'statusHistories.changedBy',
-                'comments.user',
-                'cancellationRequests.requester',
-                'cancellationRequests.reviewer',
-                'pendingCancellationRequest',
-            ]),
+            'loan' => $loan,
+            'urgentOverrideOptions' => $urgentOverrideOptions,
+            'adjustmentUnitOptions' => $adjustmentUnitOptions,
         ]);
     }
 
@@ -693,9 +759,9 @@ class LoanRequestController extends Controller
         DB::transaction(function () use ($request, $loanRequest, $data) {
             $loan = LoanRequest::whereKey($loanRequest->id)->lockForUpdate()->firstOrFail();
 
-            if (! in_array($loan->status, ['PENDING', 'APPROVED'], true)) {
+            if (! in_array($loan->status, ['PENDING', 'APPROVED', 'NEEDS_ADJUSTMENT'], true)) {
                 throw ValidationException::withMessages([
-                    'status' => 'Pengajuan hanya dapat dibatalkan oleh Korlab saat masih PENDING atau APPROVED dan barang belum diserahkan.',
+                    'status' => 'Pengajuan hanya dapat dibatalkan oleh Korlab saat masih PENDING, APPROVED, atau NEEDS ADJUSTMENT dan barang belum diserahkan.',
                 ]);
             }
 
@@ -788,9 +854,9 @@ class LoanRequestController extends Controller
                 return 'cancelled';
             }
 
-            if ($loan->status !== 'APPROVED') {
+            if (! in_array($loan->status, ['APPROVED', 'NEEDS_ADJUSTMENT'], true)) {
                 throw ValidationException::withMessages([
-                    'status' => 'Pembatalan hanya dapat dilakukan saat pengajuan masih menunggu persetujuan atau sudah disetujui tetapi belum diserahkan.',
+                    'status' => 'Pembatalan hanya dapat dilakukan saat pengajuan masih menunggu persetujuan atau belum diserahkan.',
                 ]);
             }
 
@@ -854,8 +920,8 @@ class LoanRequestController extends Controller
             $cancellation = LoanCancellationRequest::where('loan_request_id', $loan->id)
                 ->where('status', 'PENDING')->lockForUpdate()->firstOrFail();
 
-            if ($loan->status !== 'APPROVED') {
-                throw ValidationException::withMessages(['status' => 'Pengajuan tidak lagi berstatus APPROVED sehingga permohonan tidak dapat diproses.']);
+            if (! in_array($loan->status, ['APPROVED', 'NEEDS_ADJUSTMENT'], true)) {
+                throw ValidationException::withMessages(['status' => 'Pengajuan tidak lagi dapat dibatalkan sehingga permohonan tidak dapat diproses.']);
             }
 
             if ($data['decision'] === 'reject') {
@@ -892,12 +958,13 @@ class LoanRequestController extends Controller
                 'status' => 'APPROVED', 'reviewed_by' => $request->user()->id,
                 'review_reason' => $data['review_reason'], 'reviewed_at' => now(),
             ]);
+            $previousLoanStatus = $loan->status;
             $loan->update([
                 'status' => 'CANCELLED', 'alasan_pembatalan' => $cancellation->reason,
                 'dibatalkan_oleh' => $cancellation->requested_by, 'waktu_pembatalan' => now(),
             ]);
-            $this->recordStatus($loan, 'APPROVED', 'CANCELLED', $request->user()->id);
-            $this->writeAudit('APPROVE_CANCELLATION', 'LoanRequest', $loan->id, ['status' => 'APPROVED'], [
+            $this->recordStatus($loan, $previousLoanStatus, 'CANCELLED', $request->user()->id);
+            $this->writeAudit('APPROVE_CANCELLATION', 'LoanRequest', $loan->id, ['status' => $previousLoanStatus], [
                 'status' => 'CANCELLED', 'cancellation_request_id' => $cancellation->id,
                 'reason' => $cancellation->reason, 'review_reason' => $data['review_reason'],
             ]);

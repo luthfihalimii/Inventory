@@ -13,5 +13,7 @@
     <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted)"><input type="checkbox" name="remember" value="1" style="width:15px;min-height:15px"> Ingat sesi saya</label>
     <button class="btn btn-primary" style="width:100%;min-height:44px" type="submit">Masuk <i class="fa-solid fa-arrow-right"></i></button>
   </form>
+  </div>
+  </section>
 </div>
 @endsection

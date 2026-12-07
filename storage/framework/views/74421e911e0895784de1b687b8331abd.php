@@ -14,8 +14,9 @@
     'loan-requests.create'=>['Peminjaman','loan-requests.index','Ajukan peminjaman'],
     'loan-requests.show'=>['Peminjaman','loan-requests.index','Detail pengajuan'],
     'return-records.show'=>['Pengembalian','return-records.index','Detail pengembalian'],
-    'announcements.create'=>['Pengumuman','announcements.index','Buat pengumuman'],
-    'announcements.edit'=>['Pengumuman','announcements.index','Edit pengumuman'],
+    'announcements.show'=>['Notifikasi & Pengumuman','notifications.index','Detail pengumuman'],
+    'announcements.create'=>['Notifikasi & Pengumuman','notifications.index','Buat pengumuman'],
+    'announcements.edit'=>['Notifikasi & Pengumuman','notifications.index','Edit pengumuman'],
   ];
 ?>
 <?php if(isset($crumbs[$routeName])): ?>

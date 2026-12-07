@@ -27,7 +27,7 @@ return new class extends Migration
             $table->string('nrp', 30)->nullable(false)->change();
 
             $table->foreignId('divisi_id')->nullable(false)->change();
-            $table->foreignId('jabatan_id')->nullable(false)->change();
+            $table->foreignId('jabatan_id')->nullable()->change();
             $table->foreignId('generasi_id')->nullable(false)->change();
         });
     }

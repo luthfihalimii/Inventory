@@ -102,7 +102,6 @@ class InventoryUnitImportController extends Controller
         $errors = [];
         $seenItems = [];
         $totalUnits = 0;
-        $skipped = 0;
         $line = 1;
 
         foreach ($dataRows as $values) {
@@ -181,11 +180,18 @@ class InventoryUnitImportController extends Controller
         DB::transaction(function () use ($rows, &$created) {
             foreach ($rows as $row) {
                 $item = $row['item'];
+                $prefix = sprintf('ENT-UNIT-%04d-', $item->id);
+                $existingCodes = InventoryUnit::where('kode_unit', 'like', $prefix.'%')
+                    ->lockForUpdate()
+                    ->pluck('kode_unit')
+                    ->flip()
+                    ->all();
                 $sequence = 1;
                 for ($i = 0; $i < $row['quantity']; $i++) {
                     do {
                         $unitCode = sprintf('ENT-UNIT-%04d-%03d', $item->id, $sequence++);
-                    } while (InventoryUnit::where('kode_unit', $unitCode)->exists());
+                    } while (isset($existingCodes[$unitCode]));
+                    $existingCodes[$unitCode] = true;
 
                     $unit = InventoryUnit::create([
                         'inventory_item_id' => $item->id,

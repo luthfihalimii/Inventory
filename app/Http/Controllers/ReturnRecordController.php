@@ -21,6 +21,10 @@ class ReturnRecordController extends Controller
 {
     public function index(Request $request): View
     {
+        $request->validate([
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
         $query = ReturnRecord::with(['loanRequest.user.member', 'applicant.member', 'verifier.member'])->latest();
         $isManager = $request->user()->roles()->whereIn('nama', ['ADMIN', 'SUPER_ADMIN'])->exists();
         if (! $isManager) $query->where('diajukan_oleh', $request->user()->id);
@@ -52,22 +56,25 @@ class ReturnRecordController extends Controller
         ]);
 
         $requestedReturnAt = \Illuminate\Support\Carbon::parse($data['waktu_pengembalian_diminta']);
+        $nowMinute = now()->startOfMinute();
+        $isOverdue = $loanRequest->waktu_selesai !== null && $loanRequest->waktu_selesai->lt($nowMinute);
+
         if ($requestedReturnAt->lt($loanRequest->waktu_mulai)) {
             throw ValidationException::withMessages([
                 'waktu_pengembalian_diminta' => 'Waktu pengembalian tidak boleh sebelum waktu mulai peminjaman.',
             ]);
         }
-        if ($requestedReturnAt->gt($loanRequest->waktu_selesai)) {
+        if (! $isOverdue && $requestedReturnAt->gt($loanRequest->waktu_selesai)) {
             throw ValidationException::withMessages([
                 'waktu_pengembalian_diminta' => 'Waktu pengembalian tidak boleh melewati jadwal selesai peminjaman.',
             ]);
         }
-        if ($requestedReturnAt->lt(now()->startOfMinute())) {
+        if ($requestedReturnAt->lt($nowMinute)) {
             throw ValidationException::withMessages([
                 'waktu_pengembalian_diminta' => 'Waktu pengembalian harus sekarang atau waktu yang akan datang.',
             ]);
         }
-        $isEarlyReturn = $requestedReturnAt->lt($loanRequest->waktu_selesai);
+        $isEarlyReturn = ! $isOverdue && $requestedReturnAt->lt($loanRequest->waktu_selesai);
         if ($isEarlyReturn && ! $request->boolean('konfirmasi_pengembalian_awal')) {
             throw ValidationException::withMessages([
                 'konfirmasi_pengembalian_awal' => 'Konfirmasi pengembalian lebih awal wajib dicentang.',
@@ -163,8 +170,8 @@ class ReturnRecordController extends Controller
             'return' => $returnRecord->load([
                 'loanRequest.details.inventoryItem',
                 'loanRequest.details.allocatedUnits.inventoryUnit',
-                'applicant',
-                'verifier',
+                'applicant.member',
+                'verifier.member',
                 'photos',
                 'checklistResults',
                 'unitInspections.inventoryUnit',

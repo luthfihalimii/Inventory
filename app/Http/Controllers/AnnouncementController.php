@@ -33,6 +33,24 @@ class AnnouncementController extends Controller
         ]);
     }
 
+    public function show(Request $request, Announcement $announcement): View
+    {
+        $isManager = $request->user()->roles()->whereIn('nama', ['ADMIN', 'SUPER_ADMIN'])->exists();
+
+        if (! $isManager) {
+            abort_unless(
+                $announcement->status === 'PUBLISHED'
+                && ($announcement->published_at === null || $announcement->published_at->lte(now())),
+                404
+            );
+        }
+
+        return view('announcements.show', [
+            'announcement' => $announcement->load('creator.member'),
+            'isManager' => $isManager,
+        ]);
+    }
+
     public function create(): View
     {
         return view('announcements.create');
@@ -51,7 +69,7 @@ class AnnouncementController extends Controller
         $announcement = Announcement::create($data);
         $this->writeAudit('CREATE', 'Announcement', $announcement->id, null, $announcement->toArray());
 
-        return redirect()->route('announcements.index')->with('success', 'Pengumuman berhasil disimpan.');
+        return redirect()->route('notifications.index')->with('success', 'Pengumuman berhasil disimpan.');
     }
 
     public function edit(Announcement $announcement): View
@@ -72,7 +90,7 @@ class AnnouncementController extends Controller
         $announcement->update($data);
         $this->writeAudit('UPDATE', 'Announcement', $announcement->id, $old, $announcement->fresh()->toArray());
 
-        return redirect()->route('announcements.index')->with('success', 'Pengumuman diperbarui.');
+        return redirect()->route('notifications.index')->with('success', 'Pengumuman diperbarui.');
     }
 
     public function deactivate(Announcement $announcement): RedirectResponse
@@ -81,7 +99,7 @@ class AnnouncementController extends Controller
         $announcement->update(['status' => 'INACTIVE']);
         $this->writeAudit('DEACTIVATE', 'Announcement', $announcement->id, $old, ['status' => 'INACTIVE']);
 
-        return back()->with('success', 'Pengumuman dinonaktifkan.');
+        return redirect()->route('notifications.index')->with('success', 'Pengumuman dinonaktifkan.');
     }
 
     public function uploadImage(Request $request)

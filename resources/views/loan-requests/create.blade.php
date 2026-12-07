@@ -72,6 +72,7 @@
     const syncVisibleDateTime=(native,dateInput,timeInput,summary)=>{
         const [date='',time='']=native.value.split('T');
         dateInput.value=date;
+        if(date){dateInput.dispatchEvent(new Event('change',{bubbles:true}));}
         timeInput.value=time.slice(0,5);
         summary.textContent=dateSummary(date)+(date&&timeInput.value?' · '+timeInput.value+' WIB':'');
     };

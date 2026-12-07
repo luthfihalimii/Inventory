@@ -44,7 +44,7 @@
                 <label for="report-status">Status peminjaman</label>
                 <select id="report-status" name="status">
                     <option value="">Semua status</option>
-                    @foreach(['PENDING', 'APPROVED', 'CANCELLATION_REQUESTED', 'REJECTED', 'BORROWED', 'RETURN_PENDING', 'RETURN_ISSUE', 'COMPLETED', 'CANCELLED'] as $status)
+                    @foreach(['PENDING', 'APPROVED', 'NEEDS_ADJUSTMENT', 'CANCELLATION_REQUESTED', 'REJECTED', 'BORROWED', 'RETURN_PENDING', 'RETURN_ISSUE', 'COMPLETED', 'CANCELLED'] as $status)
                         <option value="{{ $status }}" @selected(old('status') === $status)>{{ $status === 'CANCELLATION_REQUESTED' ? 'Permohonan pembatalan' : str_replace('_', ' ', $status) }}</option>
                     @endforeach
                 </select>

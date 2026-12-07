@@ -82,7 +82,11 @@ class MonitoringExportController extends Controller
             $query->whereDate('created_at', '<=', $request->date('to'));
         }
         if ($request->filled('status')) {
-            $query->where('status', $request->status);
+            if ($request->status === 'CANCELLATION_REQUESTED') {
+                $query->where('status', 'APPROVED')->whereHas('pendingCancellationRequest');
+            } else {
+                $query->where('status', $request->status);
+            }
         }
         if ($request->query('format') === 'pdf') {
             $loans = (clone $query)->get();

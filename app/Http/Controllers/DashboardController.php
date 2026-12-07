@@ -66,8 +66,8 @@ class DashboardController extends Controller
             ];
         } else {
             $data += [
-                'peminjamanAktif' => (clone $loanQuery)->whereIn('status', ['APPROVED', 'BORROWED', 'RETURN_SUBMITTED', 'RETURN_ISSUE'])->count(),
-                'peminjamanSelesai' => (clone $loanQuery)->whereIn('status', ['COMPLETED', 'RETURNED'])->count(),
+                'peminjamanAktif' => (clone $loanQuery)->whereIn('status', ['APPROVED', 'NEEDS_ADJUSTMENT', 'BORROWED', 'RETURN_PENDING', 'RETURN_ISSUE'])->count(),
+                'peminjamanSelesai' => (clone $loanQuery)->where('status', 'COMPLETED')->count(),
             ];
         }
 

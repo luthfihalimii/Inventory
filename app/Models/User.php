@@ -36,6 +36,19 @@ class User extends Authenticatable
         return $this->belongsToMany(Role::class, 'role_user')->withTimestamps();
     }
 
+    public function hasRole(string $role): bool
+    {
+        return $this->roles->contains('nama', $role);
+    }
+
+    /**
+     * @param  array<int, string>  $roles
+     */
+    public function hasAnyRole(array $roles): bool
+    {
+        return $this->roles->whereIn('nama', $roles)->isNotEmpty();
+    }
+
     public function managerTerms(): HasMany
     {
         return $this->hasMany(ManagerTerm::class, 'user_id');
