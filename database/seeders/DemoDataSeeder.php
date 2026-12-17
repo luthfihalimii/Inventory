@@ -33,7 +33,7 @@ use RuntimeException;
 
 class DemoDataSeeder extends Seeder
 {
-    private const DEMO_PASSWORD = 'Demo12345!';
+    private const DEMO_PASSWORD = 'admin1234';
 
     public function run(): void
     {
@@ -44,6 +44,7 @@ class DemoDataSeeder extends Seeder
         $this->call([
             RoleSeeder::class,
             DivisionSeeder::class,
+            PositionSeeder::class,
             GenerationSeeder::class,
             ItemCategorySeeder::class,
         ]);
@@ -73,9 +74,9 @@ class DemoDataSeeder extends Seeder
 
         $users = [
             $this->createDemoAccount(
-                'demo-inventory-user',
+                null,
                 'DEMO-INV-M-01',
-                '3399999001',
+                '3126600122',
                 'Demo Anggota Inventory 01',
                 $roles['USER'],
                 $division,
@@ -83,7 +84,7 @@ class DemoDataSeeder extends Seeder
                 $generation,
             ),
             $this->createDemoAccount(
-                'demo-inventory-user-2',
+                null,
                 'DEMO-INV-M-02',
                 '3399999002',
                 'Demo Anggota Inventory 02',
@@ -96,20 +97,20 @@ class DemoDataSeeder extends Seeder
 
         $admin = $this->managerAccount(
             $roles['ADMIN'],
-            'demo-inventory-admin',
+            'admin@ent.com',
             'DEMO-INV-M-ADMIN',
             '3399999010',
-            'Demo Admin Inventory',
+            'Koordinator LAB ENT',
             $division,
             $adminPosition,
             $generation,
         );
         $superAdmin = $this->managerAccount(
             $roles['SUPER_ADMIN'],
-            'demo-inventory-super-admin',
+            'superadmin@ent.com',
             'DEMO-INV-M-SUPER',
             '3399999020',
-            'Demo Super Admin Inventory',
+            'Webmaster ENT',
             $division,
             $superAdminPosition,
             $generation,
@@ -128,7 +129,7 @@ class DemoDataSeeder extends Seeder
     }
 
     private function createDemoAccount(
-        string $username,
+        ?string $username,
         string $memberCode,
         string $nrp,
         string $name,
@@ -149,10 +150,15 @@ class DemoDataSeeder extends Seeder
             ],
         );
 
+        $attributes = $username !== null
+            ? ['username' => $username]
+            : ['member_id' => $member->id];
+
         $user = User::updateOrCreate(
-            ['username' => $username],
+            $attributes,
             [
                 'member_id' => $member->id,
+                'username' => $username,
                 'password' => self::DEMO_PASSWORD,
                 'status' => 'ACTIVE',
                 'must_change_password' => false,
@@ -984,14 +990,14 @@ class DemoDataSeeder extends Seeder
     private function copyDemoImages(): void
     {
         $images = [
-            'return-photos/demo-return-pending.png' => public_path('images/ent-mark.png'),
-            'return-photos/demo-return-complete.png' => public_path('images/ent-logo.png'),
-            'return-photos/demo-return-issue.png' => public_path('images/ent-mark.png'),
-            'announcements/demo-inventory-announcement.png' => public_path('images/ent-mark.png'),
+            ['public', 'return-photos/demo-return-pending.png', public_path('images/ent-mark.png')],
+            ['public', 'return-photos/demo-return-complete.png', public_path('images/ent-logo.png')],
+            ['public', 'return-photos/demo-return-issue.png', public_path('images/ent-mark.png')],
+            ['local', 'announcements/demo-inventory-announcement.png', public_path('images/ent-mark.png')],
         ];
-        $disk = Storage::disk('local');
 
-        foreach ($images as $destination => $source) {
+        foreach ($images as [$diskName, $destination, $source]) {
+            $disk = Storage::disk($diskName);
             if ($disk->exists($destination)) {
                 continue;
             }

@@ -1,16 +1,43 @@
 
 <div class="form-grid">
     <div class="field">
-        <label>Kode barang</label>
-        <input
-            type="text"
-            name="kode_item"
-            value="{{ old('kode_item', $item->kode_item ?? '') }}"
-            required
-        >
+        @if(isset($item))
+            <label for="item-code-readonly">Kode barang</label>
+            <input
+                id="item-code-readonly"
+                type="text"
+                value="{{ $item->kode_item }}"
+                readonly
+                disabled
+                aria-disabled="true"
+                tabindex="-1"
+                style="background:var(--surface-2);color:var(--muted);cursor:not-allowed;"
+            >
+            <small>Kode barang bersifat permanen dan tidak dapat diubah.</small>
+        @else
+            <label for="item-code-suffix">Kode barang</label>
+            <div class="code-prefix-group">
+                <span class="code-prefix-addon" aria-hidden="true">ENT-</span>
+                <input
+                    id="item-code-suffix"
+                    type="text"
+                    name="kode_item_suffix"
+                    value="{{ old('kode_item_suffix', '') }}"
+                    maxlength="46"
+                    placeholder="Contoh: INV-001"
+                    autocomplete="off"
+                    autocapitalize="characters"
+                    required
+                >
+            </div>
+            <small>Awalan <code>ENT-</code> ditambahkan otomatis. Gunakan huruf kapital, angka, <code>-</code>, atau <code>_</code>.</small>
+        @endif
     </div>
     @push('styles')
     <style>
+    .code-prefix-group{display:flex;align-items:stretch;width:100%}
+    .code-prefix-addon{display:inline-flex;align-items:center;padding:0 12px;min-height:40px;border:1px solid var(--line);border-right:0;border-radius:9px 0 0 9px;background:var(--surface-2);color:var(--muted);font-weight:750;font-size:13px;letter-spacing:.04em;user-select:none;flex:none}
+    .code-prefix-group input{border-radius:0 9px 9px 0;min-width:0;flex:1;text-transform:uppercase}
     .inventory-photo-current,.inventory-photo-preview{display:flex;align-items:center;gap:12px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2)}
     .inventory-photo-current[hidden],.inventory-photo-preview[hidden]{display:none!important}
     .inventory-photo-current img,.inventory-photo-preview img{width:120px;height:86px;flex:none;object-fit:cover;border-radius:8px;background:var(--surface)}
@@ -94,6 +121,20 @@
 </div>
 @push('scripts')
 <script>
+(()=>{
+    const codeSuffix=document.getElementById('item-code-suffix');
+    if(codeSuffix){
+        codeSuffix.addEventListener('input',()=>{
+            const start=codeSuffix.selectionStart;
+            const end=codeSuffix.selectionEnd;
+            const upper=codeSuffix.value.toUpperCase();
+            if(codeSuffix.value!==upper){
+                codeSuffix.value=upper;
+                if(start!==null&&end!==null)codeSuffix.setSelectionRange(start,end);
+            }
+        });
+    }
+})();
 (()=>{
     const input=document.getElementById('inventory-photo');
     const currentPreview=document.querySelector('[data-current-photo]');

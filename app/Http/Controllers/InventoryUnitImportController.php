@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\InventoryItem;
 use App\Models\InventoryUnit;
 use App\Support\CsvSafety;
+use App\Support\InventoryUnitCodeGenerator;
 use App\Support\SpreadsheetRows;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -180,19 +181,9 @@ class InventoryUnitImportController extends Controller
         DB::transaction(function () use ($rows, &$created) {
             foreach ($rows as $row) {
                 $item = $row['item'];
-                $prefix = sprintf('ENT-UNIT-%04d-', $item->id);
-                $existingCodes = InventoryUnit::where('kode_unit', 'like', $prefix.'%')
-                    ->lockForUpdate()
-                    ->pluck('kode_unit')
-                    ->flip()
-                    ->all();
-                $sequence = 1;
-                for ($i = 0; $i < $row['quantity']; $i++) {
-                    do {
-                        $unitCode = sprintf('ENT-UNIT-%04d-%03d', $item->id, $sequence++);
-                    } while (isset($existingCodes[$unitCode]));
-                    $existingCodes[$unitCode] = true;
+                $generatedCodes = InventoryUnitCodeGenerator::generateNextCodes($item->id, $row['quantity']);
 
+                foreach ($generatedCodes as $unitCode) {
                     $unit = InventoryUnit::create([
                         'inventory_item_id' => $item->id,
                         'kode_unit' => $unitCode,

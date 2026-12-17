@@ -2,6 +2,7 @@
 @section('title','Checkout Peminjaman')
 @section('content')
 <div class="page-heading"><div><div class="eyebrow">LOAN CHECKOUT</div><h1>Formulir pengajuan peminjaman</h1><p class="muted">Lengkapi jadwal peminjaman untuk seluruh barang dalam satu pengajuan.</p></div></div>
+@include('partials.checkout-steps', ['currentStep' => 3])
 @if($items->isEmpty())<section class="panel"><div class="empty-state"><i class="fa-solid fa-cart-shopping"></i><strong>Keranjang kosong</strong><a class="btn btn-primary" href="{{ route('inventory-items.index') }}">Pilih inventaris</a></div></section>@else
 @php($cart=session('loan_cart',[]))
 <section class="panel"><div class="panel-heading"><div><h2>Ringkasan barang</h2><p>{{ $items->count() }} jenis barang · {{ collect($cart)->sum() }} unit diminta</p></div><span class="icon-tile"><i class="fa-solid fa-boxes-stacked"></i></span></div><div class="checkout-items">@foreach($items as $item)@php($available=$item->units->where('status','AVAILABLE')->where('kondisi','!=','DAMAGED')->count())<div><span><strong>{{ $item->nama }}</strong><small>{{ $item->kode_item }} · {{ $available }} unit tersedia saat ini</small></span><b>{{ $cart[$item->id] ?? 0 }} unit</b></div>@endforeach</div><p class="hint">Keranjang belum menjadi reservasi. Ketersediaan diperiksa kembali saat pengajuan dan persetujuan ADMIN/Korlab.</p></section>

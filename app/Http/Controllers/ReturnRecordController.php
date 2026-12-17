@@ -9,10 +9,11 @@ use App\Models\ReturnChecklistResult;
 use App\Models\ReturnPhoto;
 use App\Models\ReturnRecord;
 use App\Models\ReturnUnitInspection;
+use App\Notifications\LoanRequestNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -27,11 +28,22 @@ class ReturnRecordController extends Controller
         ]);
         $query = ReturnRecord::with(['loanRequest.user.member', 'applicant.member', 'verifier.member'])->latest();
         $isManager = $request->user()->roles()->whereIn('nama', ['ADMIN', 'SUPER_ADMIN'])->exists();
-        if (! $isManager) $query->where('diajukan_oleh', $request->user()->id);
-        if ($request->filled('q')) $query->whereHas('loanRequest', fn($q) => $q->where('kode_pengajuan', 'like', '%' . $request->q . '%'));
-        if ($request->filled('status')) $query->where('status', $request->status);
-        if ($request->filled('from')) $query->whereDate('waktu_pengajuan', '>=', $request->date('from'));
-        if ($request->filled('to')) $query->whereDate('waktu_pengajuan', '<=', $request->date('to'));
+        if (! $isManager) {
+            $query->where('diajukan_oleh', $request->user()->id);
+        }
+        if ($request->filled('q')) {
+            $query->whereHas('loanRequest', fn ($q) => $q->where('kode_pengajuan', 'like', '%'.$request->q.'%'));
+        }
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+        if ($request->filled('from')) {
+            $query->whereDate('waktu_pengajuan', '>=', $request->date('from'));
+        }
+        if ($request->filled('to')) {
+            $query->whereDate('waktu_pengajuan', '<=', $request->date('to'));
+        }
+
         return view('return-records.index', ['returns' => $query->paginate(20)->withQueryString()]);
     }
 
@@ -55,7 +67,7 @@ class ReturnRecordController extends Controller
             'photos.*.max' => 'Ukuran setiap foto maksimal 5 MB.',
         ]);
 
-        $requestedReturnAt = \Illuminate\Support\Carbon::parse($data['waktu_pengembalian_diminta']);
+        $requestedReturnAt = Carbon::parse($data['waktu_pengembalian_diminta']);
         $nowMinute = now()->startOfMinute();
         $isOverdue = $loanRequest->waktu_selesai !== null && $loanRequest->waktu_selesai->lt($nowMinute);
 
@@ -97,7 +109,7 @@ class ReturnRecordController extends Controller
             }
 
             $details = $loan->details()->with('allocatedUnits.inventoryUnit')->get();
-            $activeAllocations = $details->flatMap(fn($detail) => $detail->allocatedUnits);
+            $activeAllocations = $details->flatMap(fn ($detail) => $detail->allocatedUnits);
             $expectedUnitCount = (int) $details->sum('jumlah');
             $activeUnitCount = $activeAllocations->count();
 
@@ -107,7 +119,7 @@ class ReturnRecordController extends Controller
                 ]);
             }
 
-            if ($activeAllocations->contains(fn($allocation) => $allocation->inventoryUnit?->status !== 'BORROWED')) {
+            if ($activeAllocations->contains(fn ($allocation) => $allocation->inventoryUnit?->status !== 'BORROWED')) {
                 throw ValidationException::withMessages([
                     'allocation' => 'Seluruh unit dalam pengajuan harus berstatus BORROWED sebelum pengembalian diajukan.',
                 ]);
@@ -123,7 +135,7 @@ class ReturnRecordController extends Controller
             ]);
 
             foreach ($request->file('photos', []) as $photo) {
-                $path = $photo->store('return-photos', 'private');
+                $path = $photo->store('return-photos', 'public');
                 ReturnPhoto::create([
                     'return_record_id' => $record->id,
                     'file_path' => $path,
@@ -149,9 +161,9 @@ class ReturnRecordController extends Controller
             'status' => 'SUBMITTED',
         ]);
 
-        $this->notifyUsersWithRole('ADMIN', new \App\Notifications\LoanRequestNotification(
+        $this->notifyUsersWithRole('ADMIN', new LoanRequestNotification(
             'Pengajuan pengembalian baru',
-            'Pengembalian untuk pengajuan ' . $loanRequest->kode_pengajuan . ' menunggu pemeriksaan Korlab.',
+            'Pengembalian untuk pengajuan '.$loanRequest->kode_pengajuan.' menunggu pemeriksaan Korlab.',
             'return_submitted',
             $loanRequest->id
         ));
@@ -176,24 +188,6 @@ class ReturnRecordController extends Controller
                 'checklistResults',
                 'unitInspections.inventoryUnit',
             ]),
-        ]);
-    }
-
-    public function photo(Request $request, ReturnPhoto $returnPhoto)
-    {
-        $record = $returnPhoto->returnRecord()->with('loanRequest')->firstOrFail();
-        $user = $request->user();
-        $isManager = $user->roles()->whereIn('nama', ['ADMIN', 'SUPER_ADMIN'])->exists();
-        abort_unless($isManager || $record->diajukan_oleh === $user->id, 403);
-        abort_unless(Storage::disk('private')->exists($returnPhoto->file_path), 404);
-        $path = Storage::disk('private')->path($returnPhoto->file_path);
-        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($path);
-        abort_unless(in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true), 404);
-        return response()->file($path, [
-            'Content-Type' => $mime,
-            'Content-Disposition' => 'inline; filename="'.basename($path).'"',
-            'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'private, no-store',
         ]);
     }
 
@@ -242,12 +236,12 @@ class ReturnRecordController extends Controller
                     $query->with('inventoryUnit')->lockForUpdate();
                 }])
                 ->get()
-                ->flatMap(fn($detail) => $detail->allocatedUnits)
-                ->filter(fn($allocation) => $allocation->inventoryUnit !== null)
+                ->flatMap(fn ($detail) => $detail->allocatedUnits)
+                ->filter(fn ($allocation) => $allocation->inventoryUnit !== null)
                 ->values();
 
-            $expectedIds = $allocations->pluck('inventory_unit_id')->map(fn($id) => (string) $id)->sort()->values();
-            $submittedIds = collect(array_keys($data['units']))->map(fn($id) => (string) $id)->sort()->values();
+            $expectedIds = $allocations->pluck('inventory_unit_id')->map(fn ($id) => (string) $id)->sort()->values();
+            $submittedIds = collect(array_keys($data['units']))->map(fn ($id) => (string) $id)->sort()->values();
 
             if ($expectedIds->all() !== $submittedIds->all()) {
                 throw ValidationException::withMessages([
@@ -325,11 +319,11 @@ class ReturnRecordController extends Controller
         ]);
 
         $loanCode = $returnRecord->loanRequest()->value('kode_pengajuan');
-        $returnRecord->fresh()->applicant?->notify(new \App\Notifications\LoanRequestNotification(
+        $returnRecord->fresh()->applicant?->notify(new LoanRequestNotification(
             $data['hasil'] === 'VERIFIED' ? 'Pengembalian telah diverifikasi' : 'Pengembalian memerlukan pemeriksaan ulang',
             $data['hasil'] === 'VERIFIED'
-                ? 'Pengembalian untuk pengajuan ' . $loanCode . ' telah diverifikasi.'
-                : 'Pengembalian untuk pengajuan ' . $loanCode . ' memiliki temuan yang perlu ditindaklanjuti.',
+                ? 'Pengembalian untuk pengajuan '.$loanCode.' telah diverifikasi.'
+                : 'Pengembalian untuk pengajuan '.$loanCode.' memiliki temuan yang perlu ditindaklanjuti.',
             $data['hasil'] === 'VERIFIED' ? 'return_verified' : 'return_issue_found',
             $returnRecord->loan_request_id
         ));

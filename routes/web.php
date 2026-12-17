@@ -92,7 +92,6 @@ Route::middleware('auth')->group(function () {
         Route::get('/return-records', [ReturnRecordController::class, 'index'])
             ->name('return-records.index');
         Route::get('/return-records/{returnRecord}', [ReturnRecordController::class, 'show'])->name('return-records.show');
-        Route::get('/return-photos/{returnPhoto}', [ReturnRecordController::class, 'photo'])->name('return-photos.show');
 
         Route::get('/announcements', fn () => redirect()->route('notifications.index'))->name('announcements.index');
         Route::get('/announcements/images/{filename}', [AnnouncementController::class, 'showImage'])->name('announcements.images.show');

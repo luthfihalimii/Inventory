@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\InventoryItem;
 use App\Models\InventoryUnit;
+use App\Support\InventoryUnitCodeGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -40,23 +41,28 @@ class InventoryUnitController extends Controller
     {
         $data = $request->validate([
             'inventory_item_id' => ['required', 'exists:inventory_items,id'],
-            'kode_unit' => ['required', 'string', 'max:60', 'unique:inventory_units,kode_unit'],
             'harga_pembelian' => ['nullable', 'numeric', 'min:0'],
             'tanggal_pembelian' => ['nullable', 'date'],
             'kondisi' => ['required', Rule::in(InventoryUnit::CONDITIONS)],
             'catatan' => ['nullable', 'string'],
         ]);
 
-        $itemIsActive = InventoryItem::whereKey($data['inventory_item_id'])->where('status', 'ACTIVE')->exists();
-        if (! $itemIsActive) {
-            throw ValidationException::withMessages([
-                'inventory_item_id' => 'Jenis inventaris tidak aktif dan tidak dapat menerima unit baru.',
-            ]);
-        }
-
         $data['status'] = $data['kondisi'] === 'DAMAGED' ? 'MAINTENANCE' : 'AVAILABLE';
 
-        $unit = DB::transaction(fn () => InventoryUnit::create($data));
+        $unit = DB::transaction(function () use ($data) {
+            $item = InventoryItem::whereKey($data['inventory_item_id'])->lockForUpdate()->firstOrFail();
+            if ($item->status !== 'ACTIVE') {
+                throw ValidationException::withMessages([
+                    'inventory_item_id' => 'Jenis inventaris tidak aktif dan tidak dapat menerima unit baru.',
+                ]);
+            }
+
+            [$generatedCode] = InventoryUnitCodeGenerator::generateNextCodes($item->id, 1);
+
+            return InventoryUnit::create($data + [
+                'kode_unit' => $generatedCode,
+            ]);
+        });
 
         $this->writeAudit('CREATE', 'InventoryUnit', $unit->id, null, $unit->toArray());
 
@@ -76,7 +82,6 @@ class InventoryUnitController extends Controller
     {
         $data = $request->validate([
             'inventory_item_id' => ['required', 'exists:inventory_items,id'],
-            'kode_unit' => ['required', 'string', 'max:60', Rule::unique('inventory_units', 'kode_unit')->ignore($inventoryUnit->id)],
             'harga_pembelian' => ['nullable', 'numeric', 'min:0'],
             'tanggal_pembelian' => ['nullable', 'date'],
             'kondisi' => ['required', Rule::in(InventoryUnit::CONDITIONS)],

@@ -2,6 +2,7 @@
 @section('title','Keranjang Peminjaman')
 @section('content')
 <div class="page-heading"><div><div class="eyebrow">LOAN CART</div><h1>Keranjang peminjaman</h1><p class="muted">Periksa jenis barang dan jumlah unit sebelum melanjutkan pengajuan.</p></div><a class="btn btn-secondary" href="{{ route('inventory-items.index') }}"><i class="fa-solid fa-plus"></i> Tambah barang</a></div>
+@include('partials.checkout-steps', ['currentStep' => 2])
 @php($totalUnits=$cart->sum())
 @if($items->isEmpty())<section class="panel cart-empty-panel"><div class="cart-empty-state"><span class="cart-empty-icon"><i class="fa-solid fa-cart-shopping"></i></span><div class="cart-empty-copy"><h2>Keranjang masih kosong</h2><p>Pilih barang dari inventaris untuk memulai pengajuan.</p></div><a class="btn btn-primary" href="{{ route('inventory-items.index') }}">Lihat inventaris <i class="fa-solid fa-arrow-right"></i></a></div></section>
 @else

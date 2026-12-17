@@ -15,5 +15,11 @@ class DatabaseSeeder extends Seeder
             GenerationSeeder::class,
             ItemCategorySeeder::class,
         ]);
+
+        if (app()->environment(['local', 'testing'])) {
+            $this->call([
+                DemoDataSeeder::class,
+            ]);
+        }
     }
 }

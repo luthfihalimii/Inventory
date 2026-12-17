@@ -23,12 +23,15 @@
 </section>
 <section class="panel">
     <h2>Foto kondisi barang saat dikembalikan</h2>
-    <p class="muted">Foto ini diunggah oleh peminjam dan hanya dapat dilihat oleh peminjam terkait serta pengelola yang berwenang.</p>
+    <p class="muted">Foto kondisi barang yang dilampirkan saat pengajuan pengembalian.</p>
     @forelse($return->photos as $photo)
-        <a href="{{ route('return-photos.show', $photo) }}" target="_blank" rel="noopener"
+        @php
+            $photoUrl = asset('storage/' . ltrim($photo->file_path, '/'));
+        @endphp
+        <a href="{{ $photoUrl }}" target="_blank" rel="noopener"
            title="Buka foto {{ $loop->iteration }}"
            style="display:inline-block; width:min(100%, 280px); margin:8px 10px 8px 0; vertical-align:top;">
-            <img src="{{ route('return-photos.show', $photo) }}"
+            <img src="{{ $photoUrl }}"
                  alt="Foto kondisi barang saat pengembalian {{ $loop->iteration }}"
                  loading="lazy"
                  style="display:block; width:100%; height:210px; object-fit:cover; border:1px solid var(--border, #d7dee8); border-radius:12px; background:#f3f4f6;">

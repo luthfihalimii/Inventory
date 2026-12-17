@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -54,14 +55,37 @@ class InventoryItemController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $request->merge([
+            'kode_item_suffix' => Str::upper(trim((string) $request->input('kode_item_suffix', ''))),
+        ]);
+
         $data = $request->validate([
-            'kode_item' => ['required', 'string', 'max:50', 'unique:inventory_items,kode_item'],
+            'kode_item_suffix' => ['required', 'string', 'max:46', 'regex:/^[A-Z0-9_-]+$/'],
             'nama' => ['required', 'string', 'max:150'],
             'deskripsi' => ['nullable', 'string'],
             'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'kategori_id' => ['required', 'exists:item_categories,id'],
             'status' => ['required', Rule::in(['ACTIVE', 'INACTIVE'])],
+        ], [
+            'kode_item_suffix.regex' => 'Kode barang hanya boleh berisi huruf kapital, angka, tanda hubung (-), atau garis bawah (_).',
         ]);
+
+        $suffix = $data['kode_item_suffix'];
+        if (str_starts_with($suffix, 'ENT-')) {
+            throw ValidationException::withMessages([
+                'kode_item_suffix' => 'Jangan ketik awalan ENT- lagi karena sudah ditambahkan otomatis.',
+            ]);
+        }
+
+        $kodeItem = 'ENT-'.$suffix;
+        if (InventoryItem::where('kode_item', $kodeItem)->exists()) {
+            throw ValidationException::withMessages([
+                'kode_item_suffix' => "Kode barang {$kodeItem} sudah terdaftar.",
+            ]);
+        }
+
+        unset($data['kode_item_suffix']);
+        $data['kode_item'] = $kodeItem;
 
         if (! ItemCategory::whereKey($data['kategori_id'])->where('status_aktif', true)->exists()) {
             throw ValidationException::withMessages([
@@ -136,7 +160,6 @@ class InventoryItemController extends Controller
     public function update(Request $request, InventoryItem $inventoryItem): RedirectResponse
     {
         $data = $request->validate([
-            'kode_item' => ['required', 'string', 'max:50', Rule::unique('inventory_items', 'kode_item')->ignore($inventoryItem->id)],
             'nama' => ['required', 'string', 'max:150'],
             'deskripsi' => ['nullable', 'string'],
             'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],

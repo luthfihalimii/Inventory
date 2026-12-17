@@ -8,8 +8,9 @@ use App\Models\ItemCategory;
 use App\Support\SpreadsheetRows;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class InventoryItemImportController extends Controller
 {
@@ -18,7 +19,7 @@ class InventoryItemImportController extends Controller
         return view('inventory-items.import');
     }
 
-    public function template(Request $request): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    public function template(Request $request): BinaryFileResponse
     {
         $extension = $request->query('format') === 'xlsx' ? 'xlsx' : 'csv';
         $filename = "template-import-jenis-inventaris.{$extension}";
@@ -40,6 +41,7 @@ class InventoryItemImportController extends Controller
                 $allRows = SpreadsheetRows::readXlsx($request->file('file')->getRealPath());
             } catch (\Throwable $e) {
                 \Log::warning('Inventory import XLSX rejected', ['exception' => get_class($e)]);
+
                 return back()->withErrors(['file' => 'File Excel tidak valid atau melewati batas pemrosesan. Periksa template dan ukuran file.']);
             }
             $header = array_shift($allRows);
@@ -48,17 +50,23 @@ class InventoryItemImportController extends Controller
             $handle = fopen($request->file('file')->getRealPath(), 'r');
             $header = fgetcsv($handle);
             $dataRows = [];
-            while (($values = fgetcsv($handle)) !== false) $dataRows[] = $values;
+            while (($values = fgetcsv($handle)) !== false) {
+                $dataRows[] = $values;
+            }
             fclose($handle);
         }
 
-        if (! $header) return back()->withErrors(['file' => 'File kosong atau tidak memiliki header.']);
+        if (! $header) {
+            return back()->withErrors(['file' => 'File kosong atau tidak memiliki header.']);
+        }
         $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $header[0]);
         $required = ['kode_barang', 'nama_barang', 'kategori', 'status', 'deskripsi'];
         if (array_diff($required, $header)) {
             return back()->withErrors(['file' => 'Header tidak sesuai. Gunakan kolom kode_barang, nama_barang, kategori, status, dan deskripsi.']);
         }
-        if (count($dataRows) > 5000) return back()->withErrors(['file' => 'Maksimal 5.000 baris per proses import.']);
+        if (count($dataRows) > 5000) {
+            return back()->withErrors(['file' => 'Maksimal 5.000 baris per proses import.']);
+        }
 
         $rows = [];
         $errors = [];
@@ -67,32 +75,60 @@ class InventoryItemImportController extends Controller
 
         foreach ($dataRows as $index => $values) {
             $line = $index + 2;
-            if (! array_filter($values, fn ($value) => $value !== null && trim((string) $value) !== '')) continue;
+            if (! array_filter($values, fn ($value) => $value !== null && trim((string) $value) !== '')) {
+                continue;
+            }
             $row = array_combine($header, array_pad(array_slice($values, 0, count($header)), count($header), null));
-            foreach ($row as $key => $value) $row[$key] = is_string($value) ? trim($value) : $value;
+            foreach ($row as $key => $value) {
+                $row[$key] = is_string($value) ? trim($value) : $value;
+            }
 
             if (empty($row['kode_barang']) || empty($row['nama_barang']) || empty($row['kategori'])) {
                 $errors[] = "Baris {$line}: kode_barang, nama_barang, dan kategori wajib diisi.";
+
                 continue;
             }
-            if (isset($seen[$row['kode_barang']]) || InventoryItem::where('kode_item', $row['kode_barang'])->exists()) {
+
+            $kodeBarang = Str::upper(trim((string) $row['kode_barang']));
+            if (! str_starts_with($kodeBarang, 'ENT-')) {
+                $errors[] = "Baris {$line}: kode_barang harus diawali ENT-.";
+
+                continue;
+            }
+
+            $suffix = substr($kodeBarang, 4);
+            if (str_starts_with($suffix, 'ENT-')) {
+                $errors[] = "Baris {$line}: kode_barang tidak boleh memiliki awalan ENT- ganda.";
+
+                continue;
+            }
+            if ($suffix === '' || strlen($kodeBarang) > 50 || ! preg_match('/^[A-Z0-9_-]+$/', $suffix)) {
+                $errors[] = "Baris {$line}: kode_barang setelah ENT- hanya boleh berisi huruf, angka, '-', atau '_' (maksimal 50 karakter).";
+
+                continue;
+            }
+
+            if (isset($seen[$kodeBarang]) || InventoryItem::where('kode_item', $kodeBarang)->exists()) {
                 $skipped++;
+
                 continue;
             }
-            $seen[$row['kode_barang']] = true;
+            $seen[$kodeBarang] = true;
 
             if (! in_array($row['status'], ['ACTIVE', 'INACTIVE'], true)) {
                 $errors[] = "Baris {$line}: status harus ACTIVE atau INACTIVE.";
+
                 continue;
             }
             $category = ItemCategory::where('nama', $row['kategori'])->where('status_aktif', true)->first();
             if (! $category) {
                 $errors[] = "Baris {$line}: kategori {$row['kategori']} tidak ditemukan atau tidak aktif.";
+
                 continue;
             }
 
             $rows[] = [
-                'kode_item' => $row['kode_barang'],
+                'kode_item' => $kodeBarang,
                 'nama' => $row['nama_barang'],
                 'kategori_id' => $category->id,
                 'deskripsi' => $row['deskripsi'] ?: null,
@@ -100,8 +136,12 @@ class InventoryItemImportController extends Controller
             ];
         }
 
-        if ($errors) return back()->withErrors(['file' => 'Import dibatalkan tanpa menyimpan data. ' . implode(' | ', array_slice($errors, 0, 10))]);
-        if (! $rows) return back()->with('success', "Tidak ada data baru. {$skipped} duplikat dilewati.");
+        if ($errors) {
+            return back()->withErrors(['file' => 'Import dibatalkan tanpa menyimpan data. '.implode(' | ', array_slice($errors, 0, 10))]);
+        }
+        if (! $rows) {
+            return back()->with('success', "Tidak ada data baru. {$skipped} duplikat dilewati.");
+        }
 
         DB::transaction(function () use ($rows) {
             foreach ($rows as $data) {
@@ -118,6 +158,6 @@ class InventoryItemImportController extends Controller
             }
         });
 
-        return redirect()->route('inventory-items.index')->with('success', count($rows) . " jenis inventaris berhasil diimpor; {$skipped} duplikat dilewati.");
+        return redirect()->route('inventory-items.index')->with('success', count($rows)." jenis inventaris berhasil diimpor; {$skipped} duplikat dilewati.");
     }
 }
